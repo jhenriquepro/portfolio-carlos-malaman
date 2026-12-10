@@ -29,3 +29,14 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 emulator-data/
+
+# Skills e configs locais de agentes de IA
+.agent/
+.agents/
+.claude/
+.gemini/
+.opencode/
+.impeccable/
+
+# Video original (pesado demais para o GitHub); so as versoes otimizadas sao versionadas
+WebsiteIA/assets/videos/source/
