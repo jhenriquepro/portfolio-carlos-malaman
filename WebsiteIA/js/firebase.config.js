@@ -6,7 +6,7 @@
    - Enquanto os campos abaixo estiverem vazios/placeholder, o site público opera
      em modo fallback local somente leitura (`videos.data.js`) e o `/admin` exibe
      instruções de configuração.
-   - Consulte `WebsiteIA/docs/SETUP_E_OPERACAO.md` para preencher corretamente.
+   - Consulte `docs/SETUP_E_OPERACAO.md` para preencher corretamente.
 ========================================= */
 
 export const FIREBASE_SDK_VERSION = '11.6.0';

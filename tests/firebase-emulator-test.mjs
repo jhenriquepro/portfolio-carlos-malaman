@@ -4,7 +4,7 @@
    contra o Firebase Emulator Suite (Auth :9099 + Firestore :8080).
 
    Uso (na raiz do repositório):
-     firebase emulators:exec --only auth,firestore --project demo-malaman-test "node WebsiteIA/tests/firebase-emulator-test.mjs"
+     firebase emulators:exec --only auth,firestore --project demo-malaman-test "node tests/firebase-emulator-test.mjs"
 ========================================= */
 
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const SITE_ROOT = path.resolve(__dirname, '..');
+const SITE_ROOT = path.resolve(__dirname, '..', 'WebsiteIA');
 
 const PROJECT_ID = 'demo-malaman-test';
 const AUTH_HOST = 'http://127.0.0.1:9099';

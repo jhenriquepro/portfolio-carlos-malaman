@@ -15,9 +15,29 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const SITE_ROOT = path.resolve(__dirname, '..');
+const SITE_ROOT = path.resolve(__dirname, '..', 'WebsiteIA');
 const SERVE_ONLY = process.argv.includes('--serve-only');
 const SERVER_PORT = Number(process.env.PORT || 4173);
+
+function loadLocalSecurityHeaders() {
+    try {
+        const cfg = JSON.parse(fs.readFileSync(path.join(SITE_ROOT, 'vercel.json'), 'utf8'));
+        const globalRule = (cfg.headers || []).find((h) => h.source === '/(.*)');
+        const out = {};
+        for (const h of globalRule?.headers || []) {
+            if (h.key.toLowerCase() === 'strict-transport-security') continue;
+            // Remove apenas upgrade-insecure-requests em HTTP localhost para testar o restante da CSP fielmente
+            out[h.key] = h.key.toLowerCase() === 'content-security-policy'
+                ? h.value.replace(/;\s*upgrade-insecure-requests\b/i, '')
+                : h.value;
+        }
+        return out;
+    } catch {
+        return {};
+    }
+}
+
+const SECURITY_HEADERS = loadLocalSecurityHeaders();
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -62,7 +82,10 @@ function startStaticServer(port) {
                     return;
                 }
                 const ext = path.extname(fullPath).toLowerCase();
-                res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+                res.writeHead(200, {
+                    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+                    ...SECURITY_HEADERS,
+                });
                 res.end(data);
             });
         });
@@ -130,7 +153,7 @@ class CDPClient {
 }
 
 async function runUnitChecks() {
-    const { INITIAL_VIDEOS } = await import('../js/videos.data.js');
+    const { INITIAL_VIDEOS } = await import('../WebsiteIA/js/videos.data.js');
     const {
         parseVideoUrl,
         parseYouTubeUrl,
@@ -138,8 +161,8 @@ async function runUnitChecks() {
         getPublishedVideosByType,
         formatDuration,
         parseDurationInput,
-    } = await import('../js/video-utils.js');
-    const { isFirebaseConfigured } = await import('../js/firebase.config.js');
+    } = await import('../WebsiteIA/js/video-utils.js');
+    const { isFirebaseConfigured } = await import('../WebsiteIA/js/firebase.config.js');
 
     const portfolio = getPublishedVideosByType(INITIAL_VIDEOS, 'portfolio');
     const shorts = getPublishedVideosByType(INITIAL_VIDEOS, 'short');
@@ -175,6 +198,18 @@ async function runUnitChecks() {
 
     const adminHtml = fs.readFileSync(path.join(SITE_ROOT, 'admin', 'index.html'), 'utf8');
     assert.ok(adminHtml.includes('name="robots" content="noindex, nofollow"'), '/admin deve conter meta noindex');
+
+    // Garante que docs/ e tests/ não existem dentro da raiz publicada WebsiteIA/
+    assert.equal(fs.existsSync(path.join(SITE_ROOT, 'docs')), false, 'WebsiteIA/docs não pode existir na raiz publicada');
+    assert.equal(fs.existsSync(path.join(SITE_ROOT, 'tests')), false, 'WebsiteIA/tests não pode existir na raiz publicada');
+
+    // Valida headers de segurança em WebsiteIA/vercel.json
+    const vercelCfg = JSON.parse(fs.readFileSync(path.join(SITE_ROOT, 'vercel.json'), 'utf8'));
+    const globalHeaders = (vercelCfg.headers || []).find((h) => h.source === '/(.*)')?.headers || [];
+    const headerNames = new Set(globalHeaders.map((h) => h.key.toLowerCase()));
+    assert.ok(headerNames.has('content-security-policy'), 'vercel.json deve definir Content-Security-Policy');
+    assert.ok(headerNames.has('strict-transport-security'), 'vercel.json deve definir Strict-Transport-Security');
+    assert.ok(headerNames.has('permissions-policy'), 'vercel.json deve definir Permissions-Policy');
 
     return { firebaseConfigured: isFirebaseConfigured(), portfolioCount: portfolio.length, shortsCount: shorts.length };
 }
@@ -225,6 +260,10 @@ async function runBrowserSuite(baseUrl) {
         await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
             source: `
                 window.__PERF = { lcp: null, cls: 0, fcp: null };
+                window.__CSP_VIOLATIONS = [];
+                document.addEventListener('securitypolicyviolation', (e) => {
+                    window.__CSP_VIOLATIONS.push(e.violatedDirective + ' -> ' + e.blockedURI);
+                });
                 try {
                     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__PERF.lcp = e.startTime; }).observe({ type: 'largest-contentful-paint', buffered: true });
                     new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__PERF.cls += e.value; }).observe({ type: 'layout-shift', buffered: true });
@@ -456,11 +495,25 @@ async function runBrowserSuite(baseUrl) {
         const adminSlashOk = await cdp.eval(`!document.getElementById('view-setup').hidden || !document.getElementById('view-login').hidden`);
         assert.equal(adminSlashOk, true, '/admin/ com barra também funciona');
 
+        // 8. Verifica que docs/ e tests/ retornam 404 na raiz publicada e que não houve violações de CSP
+        const docsStatus = (await fetch(`${baseUrl}/docs/requisitos.txt`)).status;
+        const testsStatus = (await fetch(`${baseUrl}/tests/smoke-test.mjs`)).status;
+        assert.equal(docsStatus, 404, '/docs/requisitos.txt deve retornar 404 na raiz publicada');
+        assert.equal(testsStatus, 404, '/tests/smoke-test.mjs deve retornar 404 na raiz publicada');
+
+        const cspViolationsAdmin = await cdp.eval(`window.__CSP_VIOLATIONS || []`);
+        assert.equal(cspViolationsAdmin.length, 0, `Violações de CSP em /admin: ${cspViolationsAdmin.join('; ')}`);
+
+        await navigateAndWait(`${baseUrl}/`);
+        await wait(400);
+        const cspViolationsPublic = await cdp.eval(`window.__CSP_VIOLATIONS || []`);
+        assert.equal(cspViolationsPublic.length, 0, `Violações de CSP na página pública: ${cspViolationsPublic.join('; ')}`);
+
         assert.equal(failedLocal.length, 0, `404s locais encontrados: ${failedLocal.join(', ')}`);
         assert.equal(consoleErrors.length, 0, `Erros de console encontrados: ${consoleErrors.join('; ')}`);
 
         cdp.close();
-        return { perfMetrics, ytPlayerReqsInitial: ytPlayerReqsInitial.length, viewportResults, adminCheck, failedLocal, consoleErrors };
+        return { perfMetrics, ytPlayerReqsInitial: ytPlayerReqsInitial.length, viewportResults, adminCheck, securityCheck: { docsStatus, testsStatus, cspViolationsPublic: cspViolationsPublic.length, cspViolationsAdmin: cspViolationsAdmin.length }, failedLocal, consoleErrors };
     } finally {
         chrome.kill();
         setTimeout(() => { try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {} }, 500);
