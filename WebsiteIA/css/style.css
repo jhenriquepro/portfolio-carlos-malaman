@@ -411,7 +411,7 @@ button {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    opacity: 0.42;
+    opacity: 0.78;
 }
 
 .hero__scrim {
@@ -420,7 +420,13 @@ button {
     z-index: 1;
     pointer-events: none;
     background:
-        linear-gradient(180deg, rgba(17, 15, 24, 0.74) 0%, rgba(17, 15, 24, 0.64) 44%, rgba(17, 15, 24, 0.94) 100%);
+        linear-gradient(
+            180deg,
+            rgba(17, 15, 24, 0.58) 0%,
+            rgba(17, 15, 24, 0.42) 38%,
+            rgba(17, 15, 24, 0.50) 70%,
+            rgba(17, 15, 24, 0.88) 100%
+        );
 }
 
 .hero__container {
@@ -452,13 +458,15 @@ button {
     line-height: 0.9;
     display: flex;
     flex-direction: column;
+    filter: drop-shadow(0 2px 14px rgba(11, 9, 18, 0.78));
 }
 
 .hero__subtitulo {
     font-size: 0.96875rem;
     line-height: 1.5;
-    color: var(--cream-soft);
+    color: var(--cream);
     max-width: 52ch;
+    text-shadow: 0 1px 12px rgba(11, 9, 18, 0.92);
 }
 
 .hero__servicos {

@@ -206,7 +206,7 @@ Every surface is grounded in dry print ink, sharp structural hairlines, and tact
 - Matte obsidian ink ground (`#110F18`) layered with deep plum slate cards (`#181524`) and crisp warm cream borders instead of blurred glows.
 - Page-scale saturated Obi Violet (`#5B2BE0`) committed exclusively to the Hero obi action band and the priority Discord contact card.
 - Real selectable HTML `Anton` display lettering in Editorial Cream (`#F4EDE0`) textured with an inline SVG horizontal scanline mask (`4px x 3px`).
-- Interlocked die-cut `"CM"` inline-SVG sticker monogram tilted `-5deg` with three film perforations and a Catalog Gold (`#D8B45A`) play triangle.
+- Die-cut `"CM"` inline-SVG sticker monogram tilted `-4deg` with high-legibility geometric `C` and `M` strokes (crisp down to 32 px), four bottom filmstrip perforations, and a Catalog Gold (`#D8B45A`) play triangle.
 - Mobile-first ergonomics (`min-width` progression, `44px` minimum touch targets, zero horizontal overflow) with all primary Hero CTAs visible above the fold on `360x800` and `390x844` screens.
 
 ## Colors
