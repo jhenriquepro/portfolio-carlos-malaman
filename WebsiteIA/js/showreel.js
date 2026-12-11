@@ -137,14 +137,18 @@ export function initHeroShowreel() {
         syncPlayback();
     };
 
-    // Monta o vídeo após a primeira pintura para proteger LCP e FCP
+    // Monta o vídeo somente após window.load para não competir com fontes/LCP em redes 4G
     const scheduleMount = () => {
         if ('requestIdleCallback' in window) {
-            window.requestIdleCallback(mountVideo, { timeout: 600 });
+            window.requestIdleCallback(mountVideo, { timeout: 1000 });
         } else {
-            setTimeout(mountVideo, 120);
+            setTimeout(mountVideo, 150);
         }
     };
 
-    requestAnimationFrame(() => requestAnimationFrame(scheduleMount));
+    if (document.readyState === 'complete') {
+        scheduleMount();
+    } else {
+        window.addEventListener('load', scheduleMount, { once: true });
+    }
 }

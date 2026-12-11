@@ -305,6 +305,7 @@ export function initShortsCarousel(videoRecords) {
         let hoverPaused = false;
         let focusPaused = false;
         let pointerDown = false;
+        let activeTouchId = null;
         let isDragging = false;
         let suppressNextClick = false;
         let dragStartX = 0;
@@ -370,32 +371,53 @@ export function initShortsCarousel(videoRecords) {
                 offset = dragStartOffset + dx;
             }
         };
-        const onMouseUp = () => {
-            if (!pointerDown) return;
+        const resetDragState = ({ suppressClick = false } = {}) => {
             pointerDown = false;
+            activeTouchId = null;
+            touchAxis = null;
             if (isDragging) {
                 isDragging = false;
-                suppressNextClick = true;
                 row.classList.remove('dragging');
-                setTimeout(() => { suppressNextClick = false; }, 0);
+                if (suppressClick) {
+                    suppressNextClick = true;
+                    setTimeout(() => { suppressNextClick = false; }, 50);
+                }
             }
             hoverPaused = false;
             lastTime = null;
         };
+        const onMouseUp = () => {
+            if (!pointerDown || activeTouchId !== null) return;
+            resetDragState({ suppressClick: isDragging });
+        };
+        const findActiveTouch = (touchList) => {
+            if (!touchList || activeTouchId === null) return null;
+            for (let i = 0; i < touchList.length; i++) {
+                if (touchList[i].identifier === activeTouchId) return touchList[i];
+            }
+            return null;
+        };
         const onTouchStart = (e) => {
-            if (!e.touches || !e.touches.length) return;
+            if (!e.changedTouches || !e.changedTouches.length) return;
+            // Ignora segundos dedos durante um arraste já ativo (evita saltos no carrossel)
+            if (pointerDown && activeTouchId !== null) return;
+            const primary = e.changedTouches[0];
             pointerDown = true;
+            activeTouchId = primary.identifier;
             isDragging = false;
             suppressNextClick = false;
             touchAxis = null;
-            dragStartX = e.touches[0].clientX;
-            dragStartY = e.touches[0].clientY;
+            dragStartX = primary.clientX;
+            dragStartY = primary.clientY;
             dragStartOffset = offset;
         };
         const onTouchMove = (e) => {
-            if (!pointerDown || !e.touches || !e.touches.length) return;
-            const dx = dragStartX - e.touches[0].clientX;
-            const dy = dragStartY - e.touches[0].clientY;
+            if (!pointerDown || activeTouchId === null) return;
+            const touch = findActiveTouch(e.touches);
+            if (!touch) return;
+
+            const dx = dragStartX - touch.clientX;
+            const dy = dragStartY - touch.clientY;
 
             if (touchAxis === null) {
                 if (Math.abs(dx) < DRAG_THRESHOLD_PX && Math.abs(dy) < DRAG_THRESHOLD_PX) {
@@ -414,18 +436,16 @@ export function initShortsCarousel(videoRecords) {
                 offset = dragStartOffset + dx;
             }
         };
-        const onTouchEnd = () => {
-            if (!pointerDown) return;
-            pointerDown = false;
-            touchAxis = null;
-            if (isDragging) {
-                isDragging = false;
-                suppressNextClick = true;
-                row.classList.remove('dragging');
-                setTimeout(() => { suppressNextClick = false; }, 50);
+        const onTouchEnd = (e) => {
+            if (!pointerDown || activeTouchId === null) return;
+            // Mantém o arraste se apenas um segundo dedo foi solto
+            if (e.type === 'touchend' && findActiveTouch(e.touches)) return;
+            resetDragState({ suppressClick: isDragging });
+        };
+        const onWindowBlur = () => {
+            if (pointerDown || isDragging) {
+                resetDragState({ suppressClick: false });
             }
-            hoverPaused = false;
-            lastTime = null;
         };
 
         row.addEventListener('click', onClickCapture, true);
@@ -436,6 +456,7 @@ export function initShortsCarousel(videoRecords) {
         row.addEventListener('mousedown', onMouseDown);
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
+        window.addEventListener('blur', onWindowBlur);
         row.addEventListener('touchstart', onTouchStart, { passive: true });
         row.addEventListener('touchmove', onTouchMove, { passive: false });
         row.addEventListener('touchend', onTouchEnd);
@@ -454,6 +475,7 @@ export function initShortsCarousel(videoRecords) {
             row.removeEventListener('mousedown', onMouseDown);
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);
+            window.removeEventListener('blur', onWindowBlur);
             row.removeEventListener('touchstart', onTouchStart);
             row.removeEventListener('touchmove', onTouchMove);
             row.removeEventListener('touchend', onTouchEnd);

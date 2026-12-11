@@ -19,6 +19,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="preload" as="image" href="assets/images/profile/carlos-malaman.webp" type="image/webp">
     <link rel="stylesheet" href="css/style.css">
     <title>Carlos Malaman — Video Editor</title>
 </head>
@@ -128,7 +129,10 @@
                 <aside class="hero__perfil" aria-label="Editor profile and workflow tools" data-i18n-aria="hero.ariaProfile">
                     <div class="hero__frame">
                         <div class="hero__imagem__wrapper">
-                            <img class="hero__imagem" src="assets/images/profile/carlos-malaman.png" alt="Carlos Malaman" width="320" height="320" decoding="async">
+                            <picture>
+                                <source srcset="assets/images/profile/carlos-malaman.webp" type="image/webp">
+                                <img class="hero__imagem" src="assets/images/profile/carlos-malaman.png" alt="Carlos Malaman" width="320" height="320" fetchpriority="high" decoding="async">
+                            </picture>
                         </div>
                         <div class="hero__frame__meta">
                             <span class="hero__frame__role" data-i18n="hero.profileRole">Geek &amp; Narrative YouTube Editor</span>
@@ -228,8 +232,11 @@
                     <!-- PRIORIDADE #1 NO MOBILE E DESTAQUE PRINCIPAL NO DESKTOP -->
                     <div class="contatos__card">
                         <div class="contatos__card__top">
-                            <img src="assets/images/profile/carlos-malaman.png" alt="Carlos Malaman" class="contatos__img" width="64" height="64" loading="lazy" decoding="async">
-                            <div>
+                            <picture>
+                                <source srcset="assets/images/profile/carlos-malaman.webp" type="image/webp">
+                                <img src="assets/images/profile/carlos-malaman.png" alt="Carlos Malaman" class="contatos__img" width="64" height="64" loading="lazy" decoding="async">
+                            </picture>
+                            <div class="contatos__card__head">
                                 <h3 class="contatos__card__titulo" data-i18n="contact.cardTitle">Reach out on Discord</h3>
                                 <p class="contatos__card__nota" data-i18n="contact.cardNote">Fastest response for creators, YouTubers, and ongoing channel work.</p>
                             </div>

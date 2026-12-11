@@ -5,9 +5,13 @@
 
 :root {
     --bg-ink: #110F18;
+    --bg-deep: #0C0A12;
+    --bg-band: #14111D;
+    --bg-stage: #07060C;
     --bg-surface: #181524;
     --bg-surface-alt: #211C33;
     --bg-elevated: #28223D;
+    --scrollbar-thumb: #31294A;
 
     --violet: #5B2BE0;
     --violet-bright: #6D3BF2;
@@ -16,6 +20,7 @@
 
     --cream: #F4EDE0;
     --cream-soft: #E3DACB;
+    --white: #FFFFFF;
     --text-primary: #F4EDE0;
     --text-secondary: #D4CCE0;
     --text-muted: #B6ACC7;
@@ -93,7 +98,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-    background: #31294A;
+    background: var(--scrollbar-thumb);
     border: 2px solid var(--bg-ink);
 }
 
@@ -536,8 +541,8 @@ button {
 }
 
 .btn--obi-primary:hover {
-    background: #FFFFFF;
-    border-color: #FFFFFF;
+    background: var(--white);
+    border-color: var(--white);
     transform: translateY(-1px);
 }
 
@@ -840,7 +845,7 @@ button {
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
-    background: #0C0A12;
+    background: var(--bg-deep);
     overflow: hidden;
     border-bottom: 1px solid var(--border-subtle);
 }
@@ -933,6 +938,7 @@ button {
     align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
+    min-width: 0;
 }
 
 .video__index {
@@ -950,6 +956,8 @@ button {
     line-height: 1.3;
     color: var(--cream);
     flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -982,7 +990,7 @@ button {
 /* ---------- SHORTS & REELS DUAL CAROUSEL ---------- */
 
 .shorts {
-    background: #14111D;
+    background: var(--bg-band);
 }
 
 .shorts__topo {
@@ -1057,7 +1065,6 @@ button {
     display: flex;
     gap: 14px;
     width: max-content;
-    will-change: transform;
 }
 
 .short__card {
@@ -1090,7 +1097,7 @@ button {
     position: relative;
     width: 100%;
     aspect-ratio: 9 / 16;
-    background: #0C0A12;
+    background: var(--bg-deep);
     overflow: hidden;
 }
 
@@ -1137,6 +1144,7 @@ button {
     font-weight: 700;
     line-height: 1.25;
     color: var(--cream);
+    overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -1167,6 +1175,10 @@ button {
     display: flex;
     align-items: center;
     gap: 14px;
+}
+
+.contatos__card__head {
+    min-width: 0;
 }
 
 .contatos__img {
@@ -1284,7 +1296,7 @@ button {
 /* ---------- FOOTER ---------- */
 
 .rodape {
-    background: #0C0A12;
+    background: var(--bg-deep);
     padding: 28px 0 calc(28px + env(safe-area-inset-bottom, 0px));
 }
 
@@ -1460,7 +1472,7 @@ button {
     max-height: calc(92svh - 132px);
     min-height: 0;
     flex: 1 1 auto;
-    background: #07060C;
+    background: var(--bg-stage);
 }
 
 .video-modal__dialog--vertical .video-modal__stage {
@@ -1822,16 +1834,51 @@ button {
     }
 }
 
-/* ---------- REDUCED MOTION ---------- */
+/* ---------- REDUCED MOTION (INTENTIONAL ALTERNATIVE) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;
     }
 
-    *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
+    .cabecalho__menu,
+    .video-modal,
+    .video__thumb,
+    .video__play__badge,
+    .brand-sticker {
+        transition: opacity 0.12s linear, visibility 0.12s linear;
+    }
+
+    .btn:hover,
+    .btn:active,
+    .video__card:hover,
+    .video__card:hover .video__thumb,
+    .video__card:hover .video__play__badge,
+    .short__card:hover,
+    .contatos__rede:hover,
+    .cliente__card:hover,
+    .cabecalho__logo:hover .brand-sticker {
+        transform: none;
+    }
+}
+
+/* ---------- WINDOWS HIGH CONTRAST (FORCED COLORS) ---------- */
+
+@media (forced-colors: active) {
+    .scanline-display {
+        -webkit-mask-image: none;
+        mask-image: none;
+        color: CanvasText;
+    }
+
+    .btn,
+    .hero__obi,
+    .hero__frame,
+    .video__card,
+    .short__card,
+    .contatos__card,
+    .contatos__rede,
+    .video-modal__dialog {
+        border: 2px solid ButtonText;
     }
 }
