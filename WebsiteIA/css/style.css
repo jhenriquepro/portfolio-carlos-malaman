@@ -1177,6 +1177,11 @@ button {
     gap: 14px;
 }
 
+.contatos__card__top picture {
+    display: block;
+    flex-shrink: 0;
+}
+
 .contatos__card__head {
     min-width: 0;
 }
@@ -1187,7 +1192,7 @@ button {
     border-radius: var(--radius-sm);
     object-fit: cover;
     object-position: center 20%;
-    border: 2px solid var(--cream);
+    border: 1.5px solid var(--cream);
     flex-shrink: 0;
 }
 
