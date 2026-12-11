@@ -38,7 +38,7 @@
 
     --header-h: 64px;
     --container-max: 1220px;
-    --gutter: 18px;
+    --gutter: 14px;
     --radius-sm: 4px;
     --radius-md: 8px;
 
@@ -109,6 +109,8 @@ img, svg, video {
 a {
     color: inherit;
     text-underline-offset: 0.22em;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
 }
 
 button {
@@ -117,6 +119,8 @@ button {
     background: none;
     border: none;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
 }
 
 :focus-visible {
@@ -165,7 +169,7 @@ button {
     mask-size: 4px 3px;
 }
 
-/* ---------- HEADER (MOBILE-FIRST) ---------- */
+/* ---------- HEADER (MOBILE-FIRST, 320px SAFE) ---------- */
 
 .cabecalho {
     position: fixed;
@@ -174,16 +178,28 @@ button {
     right: 0;
     z-index: 90;
     padding-top: env(safe-area-inset-top, 0px);
-    background: rgba(17, 15, 24, 0.88);
+    border-bottom: 1px solid var(--border-subtle);
+    transition: border-color 0.2s var(--ease-out);
+}
+
+/* Pseudo-elemento carrega o backdrop-filter para não criar containing block que colapsa o drawer fixed */
+.cabecalho::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: rgba(17, 15, 24, 0.9);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border-subtle);
-    transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+    transition: background-color 0.2s var(--ease-out);
 }
 
 .cabecalho.scrollado {
-    background: rgba(17, 15, 24, 0.96);
     border-bottom-color: var(--border-medium);
+}
+
+.cabecalho.scrollado::before {
+    background: rgba(17, 15, 24, 0.97);
 }
 
 .cabecalho__inner {
@@ -195,59 +211,57 @@ button {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
 }
 
 .cabecalho__logo {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-height: 44px;
+    min-width: 0;
     text-decoration: none;
-    flex-shrink: 0;
 }
 
 .brand-sticker {
-    width: 44px;
-    height: 35px;
+    width: 38px;
+    height: 31px;
     flex-shrink: 0;
     transition: transform 0.22s var(--ease-out);
 }
 
-.cabecalho__logo:hover .brand-sticker {
-    transform: rotate(3deg) scale(1.04);
-}
-
 .cabecalho__nome {
-    font-size: 0.9375rem;
+    font-size: 0.8125rem;
     font-weight: 700;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
     color: var(--cream);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .cabecalho__acoes {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
 }
 
 .btn__lang {
     min-width: 44px;
     min-height: 44px;
-    padding: 0 11px;
+    padding: 0 9px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 6px;
     background: var(--bg-surface);
     border: 1.5px solid var(--border-medium);
     border-radius: var(--radius-sm);
     font-size: 0.8125rem;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     color: var(--cream);
     transition: border-color 0.18s var(--ease-out), background-color 0.18s var(--ease-out);
 }
@@ -307,6 +321,7 @@ button {
     top: calc(var(--header-h) + env(safe-area-inset-top, 0px));
     right: 0;
     bottom: 0;
+    height: calc(100dvh - var(--header-h) - env(safe-area-inset-top, 0px));
     width: min(300px, 84vw);
     z-index: 95;
     background: var(--bg-surface);
@@ -315,6 +330,8 @@ button {
     display: flex;
     flex-direction: column;
     gap: 8px;
+    overflow-y: auto;
+    box-shadow: -12px 0 32px rgba(4, 3, 9, 0.65);
     transform: translateX(102%);
     visibility: hidden;
     transition: transform 0.26s var(--ease-out), visibility 0.26s;
@@ -1385,17 +1402,22 @@ button {
     overflow: hidden;
 }
 
+.video-modal__dialog--horizontal {
+    width: min(920px, calc((92svh - 136px) * 16 / 9), 100%);
+}
+
 .video-modal__dialog--vertical {
-    width: min(410px, 100%);
+    width: min(410px, calc((92svh - 136px) * 9 / 16), 100%);
 }
 
 .video-modal__header {
-    padding: 12px 14px 12px 16px;
+    padding: 10px 12px 10px 16px;
     border-bottom: 1px solid var(--border-subtle);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    flex-shrink: 0;
 }
 
 .video-modal__title {
@@ -1403,6 +1425,10 @@ button {
     font-weight: 700;
     line-height: 1.3;
     color: var(--cream);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .video-modal__close {
@@ -1431,12 +1457,15 @@ button {
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
+    max-height: calc(92svh - 132px);
+    min-height: 0;
+    flex: 1 1 auto;
     background: #07060C;
 }
 
 .video-modal__dialog--vertical .video-modal__stage {
     aspect-ratio: 9 / 16;
-    max-height: 68svh;
+    max-height: calc(92svh - 132px);
 }
 
 .video-modal__iframe {
@@ -1514,6 +1543,60 @@ button {
 .video-modal__external svg {
     width: 16px;
     height: 16px;
+}
+
+/* ---------- BREAKPOINT: >= 360px (STANDARD MOBILE) ---------- */
+
+@media (min-width: 360px) {
+    :root {
+        --gutter: 16px;
+    }
+
+    .brand-sticker {
+        width: 40px;
+        height: 32px;
+    }
+
+    .cabecalho__nome {
+        font-size: 0.84375rem;
+        letter-spacing: 0.02em;
+    }
+}
+
+/* ---------- BREAKPOINT: >= 390px (MODERN MOBILE) ---------- */
+
+@media (min-width: 390px) {
+    :root {
+        --gutter: 18px;
+    }
+
+    .cabecalho__inner {
+        gap: 12px;
+    }
+
+    .cabecalho__logo {
+        gap: 10px;
+    }
+
+    .brand-sticker {
+        width: 44px;
+        height: 35px;
+    }
+
+    .cabecalho__nome {
+        font-size: 0.9375rem;
+        letter-spacing: 0.03em;
+    }
+
+    .cabecalho__acoes {
+        gap: 8px;
+    }
+
+    .btn__lang {
+        padding: 0 11px;
+        gap: 7px;
+        letter-spacing: 0.08em;
+    }
 }
 
 /* ---------- BREAKPOINT: >= 680px (TABLET) ---------- */
@@ -1600,9 +1683,12 @@ button {
     .cabecalho__menu {
         position: static;
         width: auto;
+        height: auto;
         background: transparent;
         border: 0;
         padding: 0;
+        overflow: visible;
+        box-shadow: none;
         flex-direction: row;
         align-items: center;
         gap: 6px;
@@ -1683,6 +1769,56 @@ button {
 
     .short__card {
         width: 232px;
+    }
+}
+
+/* ---------- INPUT-METHOD ADAPTATION (HOVER VS TOUCH) ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+    .cabecalho__logo:hover .brand-sticker {
+        transform: rotate(3deg) scale(1.04);
+    }
+}
+
+@media (hover: none) {
+    .video__card:hover,
+    .short__card:hover,
+    .contatos__rede:hover,
+    .cliente__card:hover,
+    .btn:hover {
+        transform: none;
+    }
+
+    .video__card:hover .video__thumb,
+    .video__card:hover .video__play__badge {
+        transform: none;
+    }
+
+    .video__card:active,
+    .short__card:active,
+    .contatos__rede:active {
+        border-color: var(--cream);
+    }
+}
+
+/* ---------- LANDSCAPE PHONE COMPACT HERO ---------- */
+
+@media (max-height: 480px) and (orientation: landscape) {
+    .hero {
+        padding-top: calc(var(--header-h) + 12px);
+        padding-bottom: 24px;
+    }
+
+    .hero__titulo {
+        font-size: clamp(2.5rem, 8vw, 3.6rem);
+    }
+
+    .hero__principal {
+        gap: 12px;
+    }
+
+    .hero__obi {
+        padding: 12px 14px;
     }
 }
 

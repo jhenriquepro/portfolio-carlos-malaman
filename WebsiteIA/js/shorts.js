@@ -308,7 +308,9 @@ export function initShortsCarousel(videoRecords) {
         let isDragging = false;
         let suppressNextClick = false;
         let dragStartX = 0;
+        let dragStartY = 0;
         let dragStartOffset = 0;
+        let touchAxis = null;
         let rafId = 0;
         let disposed = false;
 
@@ -381,29 +383,45 @@ export function initShortsCarousel(videoRecords) {
             lastTime = null;
         };
         const onTouchStart = (e) => {
+            if (!e.touches || !e.touches.length) return;
             pointerDown = true;
             isDragging = false;
             suppressNextClick = false;
-            hoverPaused = true;
+            touchAxis = null;
             dragStartX = e.touches[0].clientX;
+            dragStartY = e.touches[0].clientY;
             dragStartOffset = offset;
         };
         const onTouchMove = (e) => {
-            if (!pointerDown) return;
+            if (!pointerDown || !e.touches || !e.touches.length) return;
             const dx = dragStartX - e.touches[0].clientX;
-            if (!isDragging && Math.abs(dx) > DRAG_THRESHOLD_PX) {
-                isDragging = true;
+            const dy = dragStartY - e.touches[0].clientY;
+
+            if (touchAxis === null) {
+                if (Math.abs(dx) < DRAG_THRESHOLD_PX && Math.abs(dy) < DRAG_THRESHOLD_PX) {
+                    return;
+                }
+                touchAxis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
+                if (touchAxis === 'x') {
+                    isDragging = true;
+                    hoverPaused = true;
+                    row.classList.add('dragging');
+                }
             }
-            if (isDragging) {
+
+            if (touchAxis === 'x') {
+                if (e.cancelable) e.preventDefault();
                 offset = dragStartOffset + dx;
             }
         };
         const onTouchEnd = () => {
             if (!pointerDown) return;
             pointerDown = false;
+            touchAxis = null;
             if (isDragging) {
                 isDragging = false;
                 suppressNextClick = true;
+                row.classList.remove('dragging');
                 setTimeout(() => { suppressNextClick = false; }, 50);
             }
             hoverPaused = false;
@@ -419,8 +437,9 @@ export function initShortsCarousel(videoRecords) {
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
         row.addEventListener('touchstart', onTouchStart, { passive: true });
-        row.addEventListener('touchmove', onTouchMove, { passive: true });
+        row.addEventListener('touchmove', onTouchMove, { passive: false });
         row.addEventListener('touchend', onTouchEnd);
+        row.addEventListener('touchcancel', onTouchEnd);
 
         activeCleanups.push(() => {
             disposed = true;
@@ -438,6 +457,7 @@ export function initShortsCarousel(videoRecords) {
             row.removeEventListener('touchstart', onTouchStart);
             row.removeEventListener('touchmove', onTouchMove);
             row.removeEventListener('touchend', onTouchEnd);
+            row.removeEventListener('touchcancel', onTouchEnd);
         });
     });
 }
