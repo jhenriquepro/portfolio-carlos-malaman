@@ -3,7 +3,7 @@
 ========================================= */
 
 import { t } from './i18n.js';
-import { buildYouTubeEmbedUrl } from './video-utils.js';
+import { buildYouTubeEmbedUrl, formatDuration } from './video-utils.js';
 
 const FOCUSABLE_SELECTOR = [
     'a[href]',
@@ -15,13 +15,14 @@ const FOCUSABLE_SELECTOR = [
     '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-const BACKGROUND_REGIONS_SELECTOR = 'header, main, footer, .timeline-nav';
+const BACKGROUND_REGIONS_SELECTOR = 'header, main, footer';
 
 let modalRoot = null;
 let dialogEl = null;
 let titleEl = null;
 let stageEl = null;
 let closeBtn = null;
+let startBadgeEl = null;
 let externalLinkEl = null;
 let externalLabelEl = null;
 
@@ -49,6 +50,17 @@ function setBackgroundInert(inertState) {
     });
 }
 
+function syncStartBadge() {
+    if (!startBadgeEl) return;
+    if (activeVideo && activeVideo.startSeconds > 0) {
+        startBadgeEl.textContent = `${t('player.startsAt')} ${formatDuration(activeVideo.startSeconds)}`;
+        startBadgeEl.hidden = false;
+    } else {
+        startBadgeEl.textContent = '';
+        startBadgeEl.hidden = true;
+    }
+}
+
 function syncModalTranslations() {
     if (!modalRoot) return;
     const closeLabel = t('player.close');
@@ -56,6 +68,7 @@ function syncModalTranslations() {
         closeBtn.setAttribute('aria-label', closeLabel);
         closeBtn.title = closeLabel;
     }
+    syncStartBadge();
     if (externalLabelEl) {
         const key = activeVideo && !activeVideo.embeddable ? 'player.openExternal' : 'player.watchExternal';
         externalLabelEl.textContent = t(key);
@@ -188,8 +201,7 @@ function ensureModalDom() {
     closeSvg.setAttribute('fill', 'none');
     closeSvg.setAttribute('stroke', 'currentColor');
     closeSvg.setAttribute('stroke-width', '2.5');
-    closeSvg.setAttribute('stroke-linecap', 'round');
-    closeSvg.setAttribute('stroke-linejoin', 'round');
+    closeSvg.setAttribute('stroke-linecap', 'square');
     closeSvg.setAttribute('aria-hidden', 'true');
     const line1 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     line1.setAttribute('x1', '18');
@@ -213,6 +225,10 @@ function ensureModalDom() {
     const footer = document.createElement('div');
     footer.className = 'video-modal__footer';
 
+    const startBadge = document.createElement('span');
+    startBadge.className = 'video-modal__start-badge';
+    startBadge.hidden = true;
+
     const externalLink = document.createElement('a');
     externalLink.className = 'video-modal__external';
     externalLink.target = '_blank';
@@ -225,23 +241,21 @@ function ensureModalDom() {
     extIcon.setAttribute('viewBox', '0 0 24 24');
     extIcon.setAttribute('fill', 'none');
     extIcon.setAttribute('stroke', 'currentColor');
-    extIcon.setAttribute('stroke-width', '2');
-    extIcon.setAttribute('stroke-linecap', 'round');
-    extIcon.setAttribute('stroke-linejoin', 'round');
+    extIcon.setAttribute('stroke-width', '2.2');
+    extIcon.setAttribute('stroke-linecap', 'square');
+    extIcon.setAttribute('stroke-linejoin', 'miter');
     extIcon.setAttribute('aria-hidden', 'true');
-    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p1.setAttribute('d', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6');
-    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-    poly.setAttribute('points', '15 3 21 3 21 9');
     const l3 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    l3.setAttribute('x1', '10');
-    l3.setAttribute('y1', '14');
-    l3.setAttribute('x2', '21');
-    l3.setAttribute('y2', '3');
-    extIcon.append(p1, poly, l3);
+    l3.setAttribute('x1', '7');
+    l3.setAttribute('y1', '17');
+    l3.setAttribute('x2', '17');
+    l3.setAttribute('y2', '7');
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    poly.setAttribute('points', '8 7 17 7 17 16');
+    extIcon.append(l3, poly);
 
     externalLink.append(externalLabel, extIcon);
-    footer.appendChild(externalLink);
+    footer.append(startBadge, externalLink);
 
     dialog.append(header, stage, footer);
     root.append(backdrop, dialog);
@@ -252,6 +266,7 @@ function ensureModalDom() {
     titleEl = title;
     stageEl = stage;
     closeBtn = close;
+    startBadgeEl = startBadge;
     externalLinkEl = externalLink;
     externalLabelEl = externalLabel;
 
@@ -319,7 +334,6 @@ export function openVideoModal(video, triggerElement = null) {
 export function closeVideoModal() {
     if (!isOpen || !modalRoot) return;
 
-    // Destrói o iframe imediatamente para interromper reprodução
     if (stageEl) {
         stageEl.replaceChildren();
     }

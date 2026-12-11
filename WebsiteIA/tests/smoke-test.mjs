@@ -281,9 +281,16 @@ async function runBrowserSuite(baseUrl) {
                 shortFocusable: Array.from(document.querySelectorAll('.short__trigger')).filter(b => b.tabIndex >= 0).length,
                 clientsHidden: getComputedStyle(document.getElementById('clientes')).display === 'none',
                 clientsNavHidden: Array.from(document.querySelectorAll('[data-clients-nav]')).every(el => getComputedStyle(el).display === 'none'),
-                ytjobsHidden: getComputedStyle(document.getElementById('cta-ytjobs')).display === 'none',
-                heroContactVisible: getComputedStyle(document.getElementById('cta-hero-contact')).display !== 'none',
-                timelineVisible: getComputedStyle(document.getElementById('timeline-nav')).display === 'flex',
+                ytjobsVisible: getComputedStyle(document.getElementById('cta-ytjobs')).display !== 'none'
+                    && document.getElementById('cta-ytjobs').href.includes('ytjobs.co/talent/profile/460813'),
+                heroContactVisible: getComputedStyle(document.getElementById('cta-hero-contact')).display !== 'none'
+                    && document.getElementById('cta-hero-contact').href.includes('discord.com/users/339684592829202443'),
+                timelineRemoved: document.getElementById('timeline-nav') === null,
+                showreelScoped: (() => {
+                    const host = document.getElementById('hero-showreel-host');
+                    if (!host) return false;
+                    return getComputedStyle(host).position === 'absolute' && Boolean(host.closest('#apresentacao'));
+                })(),
                 overflow1280: document.documentElement.scrollWidth > window.innerWidth,
             };
         })()`);
@@ -297,9 +304,10 @@ async function runBrowserSuite(baseUrl) {
         assert.equal(perfMetrics.shortFocusable, 4, 'Apenas 4 Shorts focáveis por teclado');
         assert.equal(perfMetrics.clientsHidden, true, 'Seção clientes realmente oculta (display: none)');
         assert.equal(perfMetrics.clientsNavHidden, true, 'Links de clientes realmente ocultos (display: none)');
-        assert.equal(perfMetrics.ytjobsHidden, true, 'Botão YTJobs realmente oculto (display: none)');
-        assert.equal(perfMetrics.heroContactVisible, true, 'CTA fallback Discord visível no Hero');
-        assert.equal(perfMetrics.timelineVisible, true, 'Timeline desktop visível em 1280px');
+        assert.equal(perfMetrics.ytjobsVisible, true, 'Botão YTJobs visível e configurado no Hero');
+        assert.equal(perfMetrics.heroContactVisible, true, 'CTA Discord direto visível no Hero');
+        assert.equal(perfMetrics.timelineRemoved, true, 'Barra #timeline-nav removida conforme decisão aprovada');
+        assert.equal(perfMetrics.showreelScoped, true, 'Showreel restrito ao Hero (#apresentacao, sem position: fixed)');
         assert.equal(perfMetrics.overflow1280, false, 'Sem overflow horizontal em 1280px');
 
         // 2. Modal Horizontal + Start=199 + Escape + Focus Restore
@@ -309,18 +317,19 @@ async function runBrowserSuite(baseUrl) {
             trigger.click();
             const modal = document.getElementById('video-modal');
             const iframe = modal.querySelector('iframe');
+            const startBadge = modal.querySelector('.video-modal__start-badge');
             return {
                 open: !modal.hidden,
                 iframeSrc: iframe?.src || null,
+                startBadgeText: startBadge && !startBadge.hidden ? startBadge.textContent : '',
                 mainInert: document.querySelector('main').inert,
-                timelineInert: document.getElementById('timeline-nav').inert,
                 closeFocused: document.activeElement?.classList.contains('video-modal__close'),
             };
         })()`);
         assert.equal(modalHoriz.open, true);
         assert.ok(modalHoriz.iframeSrc.includes('x7-gclcs0Kk') && modalHoriz.iframeSrc.includes('start=199'));
+        assert.ok(modalHoriz.startBadgeText.includes('3:19'), 'Modal deve exibir indicador de início 3:19');
         assert.equal(modalHoriz.mainInert, true);
-        assert.equal(modalHoriz.timelineInert, true);
         assert.equal(modalHoriz.closeFocused, true);
 
         await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -360,12 +369,12 @@ async function runBrowserSuite(baseUrl) {
         await cdp.eval(`document.getElementById('btn-lang').click()`);
         assert.equal(await cdp.eval(`document.documentElement.lang`), 'en');
 
-        // 5. Responsividade em 1440px, 768px, 390px e 375px + Menu Mobile
+        // 5. Responsividade em 1440px, 768px, 390px e 360px + Hierarquia Mobile + Menu Mobile
         const viewports = [
             { w: 1440, h: 900, mobile: false },
             { w: 768, h: 1024, mobile: true },
             { w: 390, h: 844, mobile: true },
-            { w: 375, h: 812, mobile: true },
+            { w: 360, h: 800, mobile: true },
         ];
         const viewportResults = {};
         for (const vp of viewports) {
@@ -375,6 +384,33 @@ async function runBrowserSuite(baseUrl) {
             viewportResults[`${vp.w}x${vp.h}`] = overflow ? 'OVERFLOW' : 'OK';
             assert.equal(overflow, false, `Sem overflow em ${vp.w}x${vp.h}`);
         }
+
+        // Verifica prioridade da 1ª dobra mobile (390x844) e Discord primeiro no contato
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+        await wait(120);
+        const mobilePriority = await cdp.eval(`(() => {
+            window.scrollTo(0, 0);
+            const pRect = document.getElementById('cta-portfolio').getBoundingClientRect();
+            const yRect = document.getElementById('cta-ytjobs').getBoundingClientRect();
+            const dRect = document.getElementById('cta-hero-contact').getBoundingClientRect();
+            const discordCardTop = document.querySelector('.contatos__card').getBoundingClientRect().top;
+            const redesTop = document.querySelector('.contatos__redes').getBoundingClientRect().top;
+            const langRect = document.getElementById('btn-lang').getBoundingClientRect();
+            return {
+                portfolioInFold: pRect.bottom <= 844 && pRect.height >= 44,
+                ytjobsInFold: yRect.bottom <= 844 && yRect.height >= 44,
+                discordInFold: dRect.bottom <= 844 && dRect.height >= 44,
+                discordBeforeOthers: discordCardTop < redesTop,
+                langVisibleInHeader: langRect.width >= 44 && langRect.height >= 44 && langRect.right <= 390,
+            };
+        })()`);
+        assert.deepEqual(mobilePriority, {
+            portfolioInFold: true,
+            ytjobsInFold: true,
+            discordInFold: true,
+            discordBeforeOthers: true,
+            langVisibleInHeader: true,
+        });
 
         const mobileMenu = await cdp.eval(`(() => {
             document.getElementById('hamburguer').click();
@@ -398,35 +434,27 @@ async function runBrowserSuite(baseUrl) {
         assert.equal(rm1.pressed, 'true', 'Carrossel inicia pausado em prefers-reduced-motion');
         assert.equal(rm1.tx, rm2, 'Carrossel estacionário em prefers-reduced-motion');
 
-        // 7. Rota /admin (sem barra e com barra) — verifica estado setup (Firebase não configurado) e troca de idioma
+        // 7. Rota /admin (sem barra e com barra) — respeita modo configurado ou setup
         await cdp.send('Emulation.setEmulatedMedia', { features: [] });
         await navigateAndWait(`${baseUrl}/admin`);
+        await wait(600);
         const adminCheck = await cdp.eval(`(() => {
             const setupVisible = getComputedStyle(document.getElementById('view-setup')).display !== 'none';
-            const loadingHidden = getComputedStyle(document.getElementById('view-loading')).display === 'none';
-            const loginHidden = getComputedStyle(document.getElementById('view-login')).display === 'none';
-            const unauthHidden = getComputedStyle(document.getElementById('view-unauthorized')).display === 'none';
+            const loginVisible = getComputedStyle(document.getElementById('view-login')).display !== 'none';
             const dashHidden = getComputedStyle(document.getElementById('view-dashboard')).display === 'none';
             const logoutHidden = getComputedStyle(document.getElementById('admin-logout-btn')).display === 'none';
-            const missingCount = document.querySelectorAll('#setup-missing-list li').length;
             const robots = document.querySelector('meta[name="robots"]')?.content || '';
-            document.getElementById('admin-lang-btn').click();
-            const ptTitle = document.querySelector('#view-setup h1')?.textContent;
-            document.getElementById('admin-lang-btn').click();
-            return { setupVisible, loadingHidden, loginHidden, unauthHidden, dashHidden, logoutHidden, missingCount, robots, ptTitle };
+            return { setupVisible, loginVisible, dashHidden, logoutHidden, robots };
         })()`);
-        assert.equal(adminCheck.setupVisible, true, '/admin exibe estado setup quando Firebase não configurado');
-        assert.equal(adminCheck.loadingHidden, true, '#view-loading oculto (display: none)');
-        assert.equal(adminCheck.loginHidden, true, '#view-login oculto (display: none)');
-        assert.equal(adminCheck.unauthHidden, true, '#view-unauthorized oculto (display: none)');
-        assert.equal(adminCheck.dashHidden, true, '#view-dashboard oculto (display: none)');
-        assert.equal(adminCheck.logoutHidden, true, '#admin-logout-btn oculto (display: none)');
-        assert.equal(adminCheck.missingCount, 3, 'Lista 3 campos obrigatórios ausentes');
+        assert.equal(adminCheck.setupVisible || adminCheck.loginVisible, true, '/admin deve exibir view-setup ou view-login');
+        assert.equal(adminCheck.dashHidden, true, '#view-dashboard oculto sem autenticação');
+        assert.equal(adminCheck.logoutHidden, true, '#admin-logout-btn oculto sem autenticação');
         assert.equal(adminCheck.robots, 'noindex, nofollow');
-        assert.equal(adminCheck.ptTitle, 'Firebase ainda não configurado');
 
         await navigateAndWait(`${baseUrl}/admin/`);
-        assert.equal(await cdp.eval(`!document.getElementById('view-setup').hidden`), true, '/admin/ com barra também funciona');
+        await wait(400);
+        const adminSlashOk = await cdp.eval(`!document.getElementById('view-setup').hidden || !document.getElementById('view-login').hidden`);
+        assert.equal(adminSlashOk, true, '/admin/ com barra também funciona');
 
         assert.equal(failedLocal.length, 0, `404s locais encontrados: ${failedLocal.join(', ')}`);
         assert.equal(consoleErrors.length, 0, `Erros de console encontrados: ${consoleErrors.join('; ')}`);

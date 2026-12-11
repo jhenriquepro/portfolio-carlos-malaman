@@ -3,7 +3,6 @@
 ========================================= */
 
 import { t } from './i18n.js';
-import { observeReveals } from './navigation.js';
 import { openVideoModal } from './player.js';
 import { FALLBACK_THUMBNAIL_DATA_URI, formatDuration, getPublishedVideosByType } from './video-utils.js';
 
@@ -26,13 +25,10 @@ function buildPlayAriaLabel(title) {
 
 function createPortfolioCard(video, index) {
     const card = document.createElement('article');
-    card.className = 'video__card reveal';
+    card.className = 'video__card';
     if (video.featured) {
         card.classList.add('video__card--featured');
     }
-    const delayMod = index % 3;
-    if (delayMod === 1) card.classList.add('reveal--delay-1');
-    if (delayMod === 2) card.classList.add('reveal--delay-2');
 
     const trigger = document.createElement('button');
     trigger.type = 'button';
@@ -69,7 +65,6 @@ function createPortfolioCard(video, index) {
 
     wrapper.append(img, overlay);
 
-    // Duração no canto inferior direito quando cadastrada
     const formattedDuration = formatDuration(video.durationSeconds);
     if (formattedDuration) {
         const durEl = document.createElement('span');
@@ -78,7 +73,6 @@ function createPortfolioCard(video, index) {
         wrapper.appendChild(durEl);
     }
 
-    // Badge de destaque controlado quando featured === true
     if (video.featured) {
         const featEl = document.createElement('span');
         featEl.className = 'video__featured__badge';
@@ -93,18 +87,18 @@ function createPortfolioCard(video, index) {
     const rowTop = document.createElement('div');
     rowTop.className = 'video__info__top';
 
-    const tag = document.createElement('span');
-    tag.className = 'video__tag';
-    tag.textContent = video.badge;
+    const indexEl = document.createElement('span');
+    indexEl.className = 'video__index';
+    indexEl.setAttribute('aria-hidden', 'true');
+    indexEl.textContent = String(index + 1).padStart(2, '0');
 
     const heading = document.createElement('h3');
     heading.className = 'video__titulo';
     heading.textContent = video.title;
 
-    rowTop.append(tag, heading);
+    rowTop.append(indexEl, heading);
     info.appendChild(rowTop);
 
-    // Ferramentas utilizadas quando cadastradas
     if (video.tools.length > 0) {
         const toolsList = document.createElement('div');
         toolsList.className = 'video__tools';
@@ -205,5 +199,4 @@ export function initPortfolio(videoRecords) {
         fragment.appendChild(createPortfolioCard(video, index));
     });
     grid.appendChild(fragment);
-    observeReveals(grid);
 }

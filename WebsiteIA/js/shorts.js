@@ -1,6 +1,8 @@
 /* =========================================
    SHORTS.JS — Carrossel infinito sob demanda (thumbnails + modal)
-   Suporta re-renderização limpa (tempo real Firestore) sem vazamento de listeners
+   - Badge vertical unificado (sem separação artificial Short/Reel)
+   - Pausa em focusin para acessibilidade por teclado
+   - Suporta re-renderização limpa (tempo real Firestore) sem vazamento
 ========================================= */
 
 import { CAROUSEL_CONFIG } from './config.js';
@@ -43,7 +45,6 @@ function buildRowSequence(items, rowIndex) {
     if (!items.length) return [];
     if (rowIndex === 0) {
         const list = items.map((video) => ({ video, isAccessible: true }));
-        // Completa para pelo menos 5 cards visuais na faixa, marcando preenchimento como decorativo
         if (list.length < 5) {
             const extra = items[2] || items[0];
             list.push({ video: extra, isAccessible: false });
@@ -129,15 +130,11 @@ function createShortCard(video, { isAccessible }) {
     const info = document.createElement('div');
     info.className = 'short__info';
 
-    const tag = document.createElement('span');
-    tag.className = 'short__tag';
-    tag.textContent = video.badge;
-
     const heading = document.createElement('h3');
     heading.className = 'short__titulo';
     heading.textContent = video.title;
 
-    info.append(tag, heading);
+    info.append(heading);
     trigger.append(wrapper, info);
     card.appendChild(trigger);
 
@@ -271,17 +268,20 @@ export function initShortsCarousel(videoRecords) {
 
         origCards.forEach((card) => fita.appendChild(card));
 
-        // Clones para loop contínuo (ocultos para leitores de tela e fora do foco por teclado)
-        sequence.forEach(({ video }) => {
-            const cloneCard = createShortCard(video, { isAccessible: false });
-            fita.appendChild(cloneCard);
-        });
+        // Clones suficientes para preencher telas largas (1440px+ / ultrawide) sem lacuna em nenhuma direção
+        const cloneSets = Math.max(2, Math.ceil(2200 / Math.max(240, sequence.length * 176)));
+        for (let copy = 0; copy < cloneSets; copy++) {
+            sequence.forEach(({ video }) => {
+                const cloneCard = createShortCard(video, { isAccessible: false });
+                fita.appendChild(cloneCard);
+            });
+        }
 
         const direction = row.dataset.direction === 'right' ? -1 : 1;
 
         let cachedSetW = 0;
         const measureSetWidth = () => {
-            const gap = parseFloat(getComputedStyle(fita).gap) || 16;
+            const gap = parseFloat(getComputedStyle(fita).gap) || 14;
             let total = 0;
             origCards.forEach((card) => {
                 total += card.offsetWidth;
@@ -303,6 +303,7 @@ export function initShortsCarousel(videoRecords) {
         let offset = 0;
         let lastTime = null;
         let hoverPaused = false;
+        let focusPaused = false;
         let pointerDown = false;
         let isDragging = false;
         let suppressNextClick = false;
@@ -317,7 +318,7 @@ export function initShortsCarousel(videoRecords) {
             const dt = Math.min((ts - lastTime) / 1000, CAROUSEL_CONFIG.maxDeltaSec);
             lastTime = ts;
 
-            if (!globallyPaused && !modalPaused && !hoverPaused && !isDragging && cachedSetW > 0) {
+            if (!globallyPaused && !modalPaused && !hoverPaused && !focusPaused && !isDragging && cachedSetW > 0) {
                 offset += direction * CAROUSEL_CONFIG.speedPxPerSec * dt;
             }
 
@@ -340,6 +341,13 @@ export function initShortsCarousel(videoRecords) {
         };
         const onMouseEnter = () => { hoverPaused = true; };
         const onMouseLeave = () => { if (!pointerDown) hoverPaused = false; };
+        const onFocusIn = () => { focusPaused = true; };
+        const onFocusOut = (e) => {
+            if (!row.contains(e.relatedTarget)) {
+                focusPaused = false;
+                lastTime = null;
+            }
+        };
         const onMouseDown = (e) => {
             if (e.button !== 0) return;
             pointerDown = true;
@@ -405,6 +413,8 @@ export function initShortsCarousel(videoRecords) {
         row.addEventListener('click', onClickCapture, true);
         row.addEventListener('mouseenter', onMouseEnter);
         row.addEventListener('mouseleave', onMouseLeave);
+        row.addEventListener('focusin', onFocusIn);
+        row.addEventListener('focusout', onFocusOut);
         row.addEventListener('mousedown', onMouseDown);
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
@@ -420,6 +430,8 @@ export function initShortsCarousel(videoRecords) {
             row.removeEventListener('click', onClickCapture, true);
             row.removeEventListener('mouseenter', onMouseEnter);
             row.removeEventListener('mouseleave', onMouseLeave);
+            row.removeEventListener('focusin', onFocusIn);
+            row.removeEventListener('focusout', onFocusOut);
             row.removeEventListener('mousedown', onMouseDown);
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);

@@ -11,32 +11,29 @@ export const DEFAULT_LANG = 'en';
 export const SUPPORTED_LANGS = Object.freeze(['en', 'pt']);
 
 export const CAROUSEL_CONFIG = Object.freeze({
-    speedPxPerSec: 54,
+    speedPxPerSec: 50,
     maxDeltaSec: 0.05,
 });
 
 export const BREAKPOINTS = Object.freeze({
     desktopNav: 900,
-    timelineBar: 1024,
 });
 
 /**
- * Links externos oficiais.
- * Preencha `ytjobs` com a URL https:// validada quando disponível para ativar o CTA no Hero.
+ * Links externos oficiais validados.
  */
 export const EXTERNAL_LINKS = Object.freeze({
-    discord: 'https://discord.com/invite/yGyrfG3A',
+    discord: 'https://discord.com/users/339684592829202443',
     email: 'malamancontato@gmail.com',
     twitter: 'https://x.com/MalamanOficial',
-    ytjobs: null,
+    ytjobs: 'https://ytjobs.co/talent/profile/460813',
 });
 
 /**
- * Configuração do showreel silencioso de fundo no Hero.
- * Mantenha `enabled: false` até adicionar os arquivos otimizados em `assets/videos/`.
+ * Configuração do showreel silencioso de fundo restrito ao Hero (#apresentacao).
  */
 export const SHOWREEL_CONFIG = Object.freeze({
-    enabled: false,
+    enabled: true,
     webmSrc: 'assets/videos/showreel.webm',
     mp4Src: 'assets/videos/showreel.mp4',
     posterSrc: 'assets/images/showreel-poster.webp',
@@ -44,14 +41,7 @@ export const SHOWREEL_CONFIG = Object.freeze({
 
 /**
  * Canais/clientes com autorização expressa de divulgação.
- * Deixe vazio (`[]`) enquanto não houver permissões formais; a seção permanece oculta.
- * Formato de cada item autorizado:
- * {
- *   name: 'Nome do Canal',
- *   role: 'YouTube Channel',        // opcional
- *   url: 'https://youtube.com/...', // opcional (somente https://)
- *   logoUrl: 'assets/images/clients/canal.webp' // opcional
- * }
+ * Permanece vazio (`[]`) enquanto não houver permissões formais; a seção fica oculta.
  */
 export const AUTHORIZED_CLIENTS = Object.freeze([]);
 
