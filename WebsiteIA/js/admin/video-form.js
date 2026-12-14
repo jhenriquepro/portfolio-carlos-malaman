@@ -7,9 +7,11 @@ import {
     buildYouTubeThumbnailUrl,
     FALLBACK_THUMBNAIL_DATA_URI,
     formatDuration,
+    formatViewCount,
     parseDurationInput,
     parseStartSeconds,
     parseVideoUrl,
+    parseViewCountInput,
 } from '../video-utils.js';
 
 export function initVideoForm({ onSubmit, onCancel, getLang }) {
@@ -25,6 +27,7 @@ export function initVideoForm({ onSubmit, onCancel, getLang }) {
     const fieldTitle = document.getElementById('field-title');
     const fieldDuration = document.getElementById('field-duration');
     const fieldStart = document.getElementById('field-start');
+    const fieldViews = document.getElementById('field-views');
     const fieldCustomTools = document.getElementById('field-custom-tools');
     const fieldPublished = document.getElementById('field-published');
     const fieldFeatured = document.getElementById('field-featured');
@@ -81,6 +84,7 @@ export function initVideoForm({ onSubmit, onCancel, getLang }) {
         const parsed = parseVideoUrl(fieldUrl.value);
         const title = fieldTitle.value.trim() || (isPt ? 'Título do projeto' : 'Project title');
         const durSec = parseDurationInput(fieldDuration.value);
+        const viewCount = parseViewCountInput(fieldViews?.value);
         const tools = collectTools();
 
         previewMount.replaceChildren();
@@ -107,6 +111,7 @@ export function initVideoForm({ onSubmit, onCancel, getLang }) {
         const metaParts = [];
         metaParts.push(parsed ? parsed.platform.toUpperCase() : (isPt ? 'URL pendente' : 'Waiting URL'));
         if (durSec) metaParts.push(formatDuration(durSec));
+        if (viewCount) metaParts.push(`${formatViewCount(viewCount, isPt ? 'pt' : 'en')} views`);
         if (tools.length) metaParts.push(tools.slice(0, 3).join(' · '));
 
         const metaEl = document.createElement('span');
@@ -133,6 +138,7 @@ export function initVideoForm({ onSubmit, onCancel, getLang }) {
         fieldTitle.value = '';
         fieldDuration.value = '';
         fieldStart.value = '0';
+        if (fieldViews) fieldViews.value = '';
         fieldPublished.checked = true;
         fieldFeatured.checked = false;
         setTools([]);
@@ -152,6 +158,7 @@ export function initVideoForm({ onSubmit, onCancel, getLang }) {
         fieldTitle.value = video.title || '';
         fieldDuration.value = video.durationSeconds ? formatDuration(video.durationSeconds) : '';
         fieldStart.value = String(video.startSeconds ?? 0);
+        if (fieldViews) fieldViews.value = video.viewCount ? String(video.viewCount) : '';
         fieldPublished.checked = Boolean(video.published);
         fieldFeatured.checked = Boolean(video.featured);
         setTools(video.tools || []);
@@ -183,6 +190,7 @@ export function initVideoForm({ onSubmit, onCancel, getLang }) {
         updatePreview();
     });
     fieldDuration.addEventListener('input', updatePreview);
+    fieldViews?.addEventListener('input', updatePreview);
     fieldCustomTools.addEventListener('input', updatePreview);
 
     btnCancel.addEventListener('click', () => {
@@ -215,6 +223,7 @@ export function initVideoForm({ onSubmit, onCancel, getLang }) {
             sourceUrl: fieldUrl.value.trim(),
             title,
             durationSeconds: parseDurationInput(fieldDuration.value),
+            viewCount: parseViewCountInput(fieldViews?.value),
             startSeconds: parseStartSeconds(fieldStart.value),
             tools: collectTools(),
             sortOrder: Math.max(0, Math.min(9999, parseInt(fieldOrder.value || '1', 10) || 1)),

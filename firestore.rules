@@ -38,6 +38,7 @@ service cloud.firestore {
           'fullTitle',
           'badge',
           'durationSeconds',
+          'viewCount',
           'tools',
           'featured',
           'sortOrder',
@@ -60,6 +61,7 @@ service cloud.firestore {
         && (!('fullTitle' in data) || (data.fullTitle is string && data.fullTitle.size() <= 180))
         && (!('badge' in data) || (data.badge is string && data.badge.size() <= 30))
         && (data.durationSeconds == null || (data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400))
+        && (!('viewCount' in data) || data.viewCount == null || (data.viewCount is int && data.viewCount >= 0 && data.viewCount <= 10000000000))
         && data.startSeconds is int
         && data.startSeconds >= 0
         && data.startSeconds <= 86400

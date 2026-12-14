@@ -15,9 +15,29 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const SITE_ROOT = path.resolve(__dirname, '..');
+const SITE_ROOT = path.resolve(__dirname, '..', 'WebsiteIA');
 const SERVE_ONLY = process.argv.includes('--serve-only');
 const SERVER_PORT = Number(process.env.PORT || 4173);
+
+function loadLocalSecurityHeaders() {
+    try {
+        const cfg = JSON.parse(fs.readFileSync(path.join(SITE_ROOT, 'vercel.json'), 'utf8'));
+        const globalRule = (cfg.headers || []).find((h) => h.source === '/(.*)');
+        const out = {};
+        for (const h of globalRule?.headers || []) {
+            if (h.key.toLowerCase() === 'strict-transport-security') continue;
+            // Remove apenas upgrade-insecure-requests em HTTP localhost para testar o restante da CSP fielmente
+            out[h.key] = h.key.toLowerCase() === 'content-security-policy'
+                ? h.value.replace(/;\s*upgrade-insecure-requests\b/i, '')
+                : h.value;
+        }
+        return out;
+    } catch {
+        return {};
+    }
+}
+
+const SECURITY_HEADERS = loadLocalSecurityHeaders();
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -62,7 +82,10 @@ function startStaticServer(port) {
                     return;
                 }
                 const ext = path.extname(fullPath).toLowerCase();
-                res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+                res.writeHead(200, {
+                    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+                    ...SECURITY_HEADERS,
+                });
                 res.end(data);
             });
         });
@@ -130,7 +153,7 @@ class CDPClient {
 }
 
 async function runUnitChecks() {
-    const { INITIAL_VIDEOS } = await import('../js/videos.data.js');
+    const { INITIAL_VIDEOS } = await import('../WebsiteIA/js/videos.data.js');
     const {
         parseVideoUrl,
         parseYouTubeUrl,
@@ -138,8 +161,10 @@ async function runUnitChecks() {
         getPublishedVideosByType,
         formatDuration,
         parseDurationInput,
-    } = await import('../js/video-utils.js');
-    const { isFirebaseConfigured } = await import('../js/firebase.config.js');
+        parseViewCountInput,
+        formatViewCount,
+    } = await import('../WebsiteIA/js/video-utils.js');
+    const { isFirebaseConfigured } = await import('../WebsiteIA/js/firebase.config.js');
 
     const portfolio = getPublishedVideosByType(INITIAL_VIDEOS, 'portfolio');
     const shorts = getPublishedVideosByType(INITIAL_VIDEOS, 'short');
@@ -154,6 +179,14 @@ async function runUnitChecks() {
     assert.equal(parseVideoUrl('https://www.tiktok.com/@malamanoficial/video/7345678901234567890').platform, 'tiktok');
     assert.equal(parseDurationInput('12:40'), 760);
     assert.equal(formatDuration(760), '12:40');
+    assert.equal(parseViewCountInput('1.200.000'), 1200000);
+    assert.equal(parseViewCountInput(0), null);
+    assert.equal(parseViewCountInput(''), null);
+    assert.equal(parseViewCountInput(-10), null);
+    assert.equal(formatViewCount(1200000, 'en'), '1.2M');
+    assert.ok(formatViewCount(1200000, 'pt').includes('1,2') && formatViewCount(1200000, 'pt').includes('mi'));
+    assert.equal(formatViewCount(0, 'en'), '');
+    assert.equal(formatViewCount(null, 'en'), '');
 
     // Rejeições de segurança
     for (const bad of [
@@ -175,6 +208,18 @@ async function runUnitChecks() {
 
     const adminHtml = fs.readFileSync(path.join(SITE_ROOT, 'admin', 'index.html'), 'utf8');
     assert.ok(adminHtml.includes('name="robots" content="noindex, nofollow"'), '/admin deve conter meta noindex');
+
+    // Garante que docs/ e tests/ não existem dentro da raiz publicada WebsiteIA/
+    assert.equal(fs.existsSync(path.join(SITE_ROOT, 'docs')), false, 'WebsiteIA/docs não pode existir na raiz publicada');
+    assert.equal(fs.existsSync(path.join(SITE_ROOT, 'tests')), false, 'WebsiteIA/tests não pode existir na raiz publicada');
+
+    // Valida headers de segurança em WebsiteIA/vercel.json
+    const vercelCfg = JSON.parse(fs.readFileSync(path.join(SITE_ROOT, 'vercel.json'), 'utf8'));
+    const globalHeaders = (vercelCfg.headers || []).find((h) => h.source === '/(.*)')?.headers || [];
+    const headerNames = new Set(globalHeaders.map((h) => h.key.toLowerCase()));
+    assert.ok(headerNames.has('content-security-policy'), 'vercel.json deve definir Content-Security-Policy');
+    assert.ok(headerNames.has('strict-transport-security'), 'vercel.json deve definir Strict-Transport-Security');
+    assert.ok(headerNames.has('permissions-policy'), 'vercel.json deve definir Permissions-Policy');
 
     return { firebaseConfigured: isFirebaseConfigured(), portfolioCount: portfolio.length, shortsCount: shorts.length };
 }
@@ -225,6 +270,10 @@ async function runBrowserSuite(baseUrl) {
         await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
             source: `
                 window.__PERF = { lcp: null, cls: 0, fcp: null };
+                window.__CSP_VIOLATIONS = [];
+                document.addEventListener('securitypolicyviolation', (e) => {
+                    window.__CSP_VIOLATIONS.push(e.violatedDirective + ' -> ' + e.blockedURI);
+                });
                 try {
                     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__PERF.lcp = e.startTime; }).observe({ type: 'largest-contentful-paint', buffered: true });
                     new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__PERF.cls += e.value; }).observe({ type: 'layout-shift', buffered: true });
@@ -278,12 +327,40 @@ async function runBrowserSuite(baseUrl) {
                 cls: Number(window.__PERF.cls.toFixed(4)),
                 iframeCount: document.querySelectorAll('iframe').length,
                 portfolioCount: document.querySelectorAll('#portfolio-grade .video__card').length,
+                shortsRowCount: document.querySelectorAll('.shorts__carrossel').length,
                 shortFocusable: Array.from(document.querySelectorAll('.short__trigger')).filter(b => b.tabIndex >= 0).length,
+                contactSecondaryOrder: Array.from(document.querySelectorAll('.contatos__redes .contatos__rede')).map(a => a.id),
+                zeroViewsRendered: Array.from(document.querySelectorAll('.video__views')).some(el => /^0\b/.test(el.textContent.trim())),
+                headerLogoRemoved: document.querySelector('#cabecalho .brand-sticker') === null
+                    && document.querySelector('#cabecalho .cabecalho__nome')?.textContent.trim() === 'Carlos Malaman',
+                faviconIntact: Boolean(document.querySelector('link[rel="icon"]')?.getAttribute('href')),
+                hookyePublicPresent: (() => {
+                    const el = document.querySelector('script[src="https://usehookye.com/o.js"]');
+                    return Boolean(el && el.async && el.getAttribute('data-w') === 'cmwqtwmgk0001l2086ggvhl5p');
+                })(),
+                devLinkText: document.querySelector('a.rodape__dev__link')?.textContent.trim() || '',
+                footerCenteredDesktop: (() => {
+                    const meta = document.querySelector('.rodape__meta')?.getBoundingClientRect();
+                    const texto = document.querySelector('.rodape__texto')?.getBoundingClientRect();
+                    const dev = document.querySelector('.rodape__dev')?.getBoundingClientRect();
+                    if (!meta || !texto || !dev) return false;
+                    const vpCenter = document.documentElement.clientWidth / 2;
+                    return Math.abs((meta.left + meta.width / 2) - vpCenter) <= 2
+                        && Math.abs((texto.left + texto.width / 2) - vpCenter) <= 2
+                        && Math.abs((dev.left + dev.width / 2) - vpCenter) <= 2;
+                })(),
                 clientsHidden: getComputedStyle(document.getElementById('clientes')).display === 'none',
                 clientsNavHidden: Array.from(document.querySelectorAll('[data-clients-nav]')).every(el => getComputedStyle(el).display === 'none'),
-                ytjobsHidden: getComputedStyle(document.getElementById('cta-ytjobs')).display === 'none',
-                heroContactVisible: getComputedStyle(document.getElementById('cta-hero-contact')).display !== 'none',
-                timelineVisible: getComputedStyle(document.getElementById('timeline-nav')).display === 'flex',
+                ytjobsVisible: getComputedStyle(document.getElementById('cta-ytjobs')).display !== 'none'
+                    && document.getElementById('cta-ytjobs').href.includes('ytjobs.co/talent/profile/460813'),
+                heroContactVisible: getComputedStyle(document.getElementById('cta-hero-contact')).display !== 'none'
+                    && document.getElementById('cta-hero-contact').href.includes('discord.com/users/339684592829202443'),
+                timelineRemoved: document.getElementById('timeline-nav') === null,
+                showreelScoped: (() => {
+                    const host = document.getElementById('hero-showreel-host');
+                    if (!host) return false;
+                    return getComputedStyle(host).position === 'absolute' && Boolean(host.closest('#apresentacao'));
+                })(),
                 overflow1280: document.documentElement.scrollWidth > window.innerWidth,
             };
         })()`);
@@ -294,12 +371,25 @@ async function runBrowserSuite(baseUrl) {
         assert.equal(perfMetrics.iframeCount, 0, 'Zero iframes antes de interação');
         assert.equal(ytPlayerReqsInitial.length, 0, 'Zero requisições a player YouTube no load inicial');
         assert.equal(perfMetrics.portfolioCount, 6, '6 cards de portfólio renderizados');
+        assert.equal(perfMetrics.shortsRowCount, 1, 'Shorts deve ter exatamente 1 fileira (B2)');
         assert.equal(perfMetrics.shortFocusable, 4, 'Apenas 4 Shorts focáveis por teclado');
+        assert.deepEqual(
+            perfMetrics.contactSecondaryOrder,
+            ['cta-contact-twitter', 'cta-contact-ytjobs', 'cta-contact-email'],
+            'Contato secundário na ordem Twitter / YTJobs / Email (B4)'
+        );
+        assert.equal(perfMetrics.zeroViewsRendered, false, 'Nunca exibir "0" em views vazias (B1)');
+        assert.equal(perfMetrics.headerLogoRemoved, true, 'Logo CM removida do cabeçalho mantendo CARLOS MALAMAN (C1)');
+        assert.equal(perfMetrics.faviconIntact, true, 'Favicon preservado (C1)');
+        assert.equal(perfMetrics.hookyePublicPresent, true, 'Script Hookye presente no site público (Bloco D)');
+        assert.equal(perfMetrics.devLinkText, 'JHENRIQUE_DEV', 'Texto do crédito corrigido para JHENRIQUE_DEV (C2)');
+        assert.equal(perfMetrics.footerCenteredDesktop, true, 'Linhas do rodapé centralizadas no desktop (C2)');
         assert.equal(perfMetrics.clientsHidden, true, 'Seção clientes realmente oculta (display: none)');
         assert.equal(perfMetrics.clientsNavHidden, true, 'Links de clientes realmente ocultos (display: none)');
-        assert.equal(perfMetrics.ytjobsHidden, true, 'Botão YTJobs realmente oculto (display: none)');
-        assert.equal(perfMetrics.heroContactVisible, true, 'CTA fallback Discord visível no Hero');
-        assert.equal(perfMetrics.timelineVisible, true, 'Timeline desktop visível em 1280px');
+        assert.equal(perfMetrics.ytjobsVisible, true, 'Botão YTJobs visível e configurado no Hero');
+        assert.equal(perfMetrics.heroContactVisible, true, 'CTA Discord direto visível no Hero');
+        assert.equal(perfMetrics.timelineRemoved, true, 'Barra #timeline-nav removida conforme decisão aprovada');
+        assert.equal(perfMetrics.showreelScoped, true, 'Showreel restrito ao Hero (#apresentacao, sem position: fixed)');
         assert.equal(perfMetrics.overflow1280, false, 'Sem overflow horizontal em 1280px');
 
         // 2. Modal Horizontal + Start=199 + Escape + Focus Restore
@@ -309,18 +399,19 @@ async function runBrowserSuite(baseUrl) {
             trigger.click();
             const modal = document.getElementById('video-modal');
             const iframe = modal.querySelector('iframe');
+            const startBadge = modal.querySelector('.video-modal__start-badge');
             return {
                 open: !modal.hidden,
                 iframeSrc: iframe?.src || null,
+                startBadgeText: startBadge && !startBadge.hidden ? startBadge.textContent : '',
                 mainInert: document.querySelector('main').inert,
-                timelineInert: document.getElementById('timeline-nav').inert,
                 closeFocused: document.activeElement?.classList.contains('video-modal__close'),
             };
         })()`);
         assert.equal(modalHoriz.open, true);
         assert.ok(modalHoriz.iframeSrc.includes('x7-gclcs0Kk') && modalHoriz.iframeSrc.includes('start=199'));
+        assert.ok(modalHoriz.startBadgeText.includes('3:19'), 'Modal deve exibir indicador de início 3:19');
         assert.equal(modalHoriz.mainInert, true);
-        assert.equal(modalHoriz.timelineInert, true);
         assert.equal(modalHoriz.closeFocused, true);
 
         await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -360,12 +451,12 @@ async function runBrowserSuite(baseUrl) {
         await cdp.eval(`document.getElementById('btn-lang').click()`);
         assert.equal(await cdp.eval(`document.documentElement.lang`), 'en');
 
-        // 5. Responsividade em 1440px, 768px, 390px e 375px + Menu Mobile
+        // 5. Responsividade em 1440px, 768px, 390px e 360px + Hierarquia Mobile + Menu Mobile
         const viewports = [
             { w: 1440, h: 900, mobile: false },
             { w: 768, h: 1024, mobile: true },
             { w: 390, h: 844, mobile: true },
-            { w: 375, h: 812, mobile: true },
+            { w: 360, h: 800, mobile: true },
         ];
         const viewportResults = {};
         for (const vp of viewports) {
@@ -375,6 +466,44 @@ async function runBrowserSuite(baseUrl) {
             viewportResults[`${vp.w}x${vp.h}`] = overflow ? 'OVERFLOW' : 'OK';
             assert.equal(overflow, false, `Sem overflow em ${vp.w}x${vp.h}`);
         }
+
+        // Verifica prioridade da 1ª dobra mobile (390x844) e Discord primeiro no contato
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+        await wait(120);
+        const mobilePriority = await cdp.eval(`(() => {
+            window.scrollTo(0, 0);
+            const pRect = document.getElementById('cta-portfolio').getBoundingClientRect();
+            const yRect = document.getElementById('cta-ytjobs').getBoundingClientRect();
+            const dRect = document.getElementById('cta-hero-contact').getBoundingClientRect();
+            const discordCardTop = document.querySelector('.contatos__card').getBoundingClientRect().top;
+            const redesTop = document.querySelector('.contatos__redes').getBoundingClientRect().top;
+            const langRect = document.getElementById('btn-lang').getBoundingClientRect();
+            return {
+                portfolioInFold: pRect.bottom <= 844 && pRect.height >= 44,
+                ytjobsInFold: yRect.bottom <= 844 && yRect.height >= 44,
+                discordInFold: dRect.bottom <= 844 && dRect.height >= 44,
+                discordBeforeOthers: discordCardTop < redesTop,
+                langVisibleInHeader: langRect.width >= 44 && langRect.height >= 44 && langRect.right <= 390,
+                footerCenteredMobile: (() => {
+                    const meta = document.querySelector('.rodape__meta')?.getBoundingClientRect();
+                    const texto = document.querySelector('.rodape__texto')?.getBoundingClientRect();
+                    const dev = document.querySelector('.rodape__dev')?.getBoundingClientRect();
+                    if (!meta || !texto || !dev) return false;
+                    const vpCenter = document.documentElement.clientWidth / 2;
+                    return Math.abs((meta.left + meta.width / 2) - vpCenter) <= 2
+                        && Math.abs((texto.left + texto.width / 2) - vpCenter) <= 2
+                        && Math.abs((dev.left + dev.width / 2) - vpCenter) <= 2;
+                })(),
+            };
+        })()`);
+        assert.deepEqual(mobilePriority, {
+            portfolioInFold: true,
+            ytjobsInFold: true,
+            discordInFold: true,
+            discordBeforeOthers: true,
+            langVisibleInHeader: true,
+            footerCenteredMobile: true,
+        });
 
         const mobileMenu = await cdp.eval(`(() => {
             document.getElementById('hamburguer').click();
@@ -398,41 +527,49 @@ async function runBrowserSuite(baseUrl) {
         assert.equal(rm1.pressed, 'true', 'Carrossel inicia pausado em prefers-reduced-motion');
         assert.equal(rm1.tx, rm2, 'Carrossel estacionário em prefers-reduced-motion');
 
-        // 7. Rota /admin (sem barra e com barra) — verifica estado setup (Firebase não configurado) e troca de idioma
+        // 7. Rota /admin (sem barra e com barra) — respeita modo configurado ou setup
         await cdp.send('Emulation.setEmulatedMedia', { features: [] });
         await navigateAndWait(`${baseUrl}/admin`);
+        await wait(600);
         const adminCheck = await cdp.eval(`(() => {
             const setupVisible = getComputedStyle(document.getElementById('view-setup')).display !== 'none';
-            const loadingHidden = getComputedStyle(document.getElementById('view-loading')).display === 'none';
-            const loginHidden = getComputedStyle(document.getElementById('view-login')).display === 'none';
-            const unauthHidden = getComputedStyle(document.getElementById('view-unauthorized')).display === 'none';
+            const loginVisible = getComputedStyle(document.getElementById('view-login')).display !== 'none';
             const dashHidden = getComputedStyle(document.getElementById('view-dashboard')).display === 'none';
             const logoutHidden = getComputedStyle(document.getElementById('admin-logout-btn')).display === 'none';
-            const missingCount = document.querySelectorAll('#setup-missing-list li').length;
             const robots = document.querySelector('meta[name="robots"]')?.content || '';
-            document.getElementById('admin-lang-btn').click();
-            const ptTitle = document.querySelector('#view-setup h1')?.textContent;
-            document.getElementById('admin-lang-btn').click();
-            return { setupVisible, loadingHidden, loginHidden, unauthHidden, dashHidden, logoutHidden, missingCount, robots, ptTitle };
+            const hookyeAdminAbsent = document.querySelector('script[src*="usehookye.com"]') === null;
+            return { setupVisible, loginVisible, dashHidden, logoutHidden, robots, hookyeAdminAbsent };
         })()`);
-        assert.equal(adminCheck.setupVisible, true, '/admin exibe estado setup quando Firebase não configurado');
-        assert.equal(adminCheck.loadingHidden, true, '#view-loading oculto (display: none)');
-        assert.equal(adminCheck.loginHidden, true, '#view-login oculto (display: none)');
-        assert.equal(adminCheck.unauthHidden, true, '#view-unauthorized oculto (display: none)');
-        assert.equal(adminCheck.dashHidden, true, '#view-dashboard oculto (display: none)');
-        assert.equal(adminCheck.logoutHidden, true, '#admin-logout-btn oculto (display: none)');
-        assert.equal(adminCheck.missingCount, 3, 'Lista 3 campos obrigatórios ausentes');
+        assert.equal(adminCheck.setupVisible || adminCheck.loginVisible, true, '/admin deve exibir view-setup ou view-login');
+        assert.equal(adminCheck.dashHidden, true, '#view-dashboard oculto sem autenticação');
+        assert.equal(adminCheck.logoutHidden, true, '#admin-logout-btn oculto sem autenticação');
         assert.equal(adminCheck.robots, 'noindex, nofollow');
-        assert.equal(adminCheck.ptTitle, 'Firebase ainda não configurado');
+        assert.equal(adminCheck.hookyeAdminAbsent, true, 'Script Hookye NÃO deve existir em /admin (Bloco D)');
 
         await navigateAndWait(`${baseUrl}/admin/`);
-        assert.equal(await cdp.eval(`!document.getElementById('view-setup').hidden`), true, '/admin/ com barra também funciona');
+        await wait(400);
+        const adminSlashOk = await cdp.eval(`!document.getElementById('view-setup').hidden || !document.getElementById('view-login').hidden`);
+        assert.equal(adminSlashOk, true, '/admin/ com barra também funciona');
+
+        // 8. Verifica que docs/ e tests/ retornam 404 na raiz publicada e que não houve violações de CSP
+        const docsStatus = (await fetch(`${baseUrl}/docs/requisitos.txt`)).status;
+        const testsStatus = (await fetch(`${baseUrl}/tests/smoke-test.mjs`)).status;
+        assert.equal(docsStatus, 404, '/docs/requisitos.txt deve retornar 404 na raiz publicada');
+        assert.equal(testsStatus, 404, '/tests/smoke-test.mjs deve retornar 404 na raiz publicada');
+
+        const cspViolationsAdmin = await cdp.eval(`window.__CSP_VIOLATIONS || []`);
+        assert.equal(cspViolationsAdmin.length, 0, `Violações de CSP em /admin: ${cspViolationsAdmin.join('; ')}`);
+
+        await navigateAndWait(`${baseUrl}/?r=hktest00`);
+        await wait(600);
+        const cspViolationsPublic = await cdp.eval(`window.__CSP_VIOLATIONS || []`);
+        assert.equal(cspViolationsPublic.length, 0, `Violações de CSP na página pública (com Hookye ?r=hktest00): ${cspViolationsPublic.join('; ')}`);
 
         assert.equal(failedLocal.length, 0, `404s locais encontrados: ${failedLocal.join(', ')}`);
         assert.equal(consoleErrors.length, 0, `Erros de console encontrados: ${consoleErrors.join('; ')}`);
 
         cdp.close();
-        return { perfMetrics, ytPlayerReqsInitial: ytPlayerReqsInitial.length, viewportResults, adminCheck, failedLocal, consoleErrors };
+        return { perfMetrics, ytPlayerReqsInitial: ytPlayerReqsInitial.length, viewportResults, adminCheck, securityCheck: { docsStatus, testsStatus, cspViolationsPublic: cspViolationsPublic.length, cspViolationsAdmin: cspViolationsAdmin.length }, failedLocal, consoleErrors };
     } finally {
         chrome.kill();
         setTimeout(() => { try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {} }, 500);

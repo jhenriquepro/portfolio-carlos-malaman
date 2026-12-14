@@ -7,7 +7,7 @@
 ========================================= */
 
 import { getFirestoreContext, isFirebaseConfigured } from './firebase.js';
-import { normalizeVideoRecord, parseDurationInput, parseStartSeconds, parseVideoUrl } from './video-utils.js';
+import { normalizeVideoRecord, parseDurationInput, parseStartSeconds, parseVideoUrl, parseViewCountInput } from './video-utils.js';
 import { INITIAL_VIDEOS } from './videos.data.js';
 
 const COLLECTION_NAME = 'videos';
@@ -53,6 +53,7 @@ function buildValidatedWritePayload(input) {
         : 0;
 
     const durationSeconds = parseDurationInput(input.durationSeconds);
+    const viewCount = parseViewCountInput(input.viewCount);
 
     const sortOrder = Number.isFinite(Number(input.sortOrder))
         ? Math.max(0, Math.min(9999, Math.floor(Number(input.sortOrder))))
@@ -67,6 +68,7 @@ function buildValidatedWritePayload(input) {
         fullTitle,
         badge,
         durationSeconds,
+        viewCount,
         tools,
         featured: Boolean(input.featured),
         sortOrder,

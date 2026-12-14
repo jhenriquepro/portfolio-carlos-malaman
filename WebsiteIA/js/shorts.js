@@ -1,6 +1,8 @@
 /* =========================================
    SHORTS.JS — Carrossel infinito sob demanda (thumbnails + modal)
-   Suporta re-renderização limpa (tempo real Firestore) sem vazamento de listeners
+   - Badge vertical unificado (sem separação artificial Short/Reel)
+   - Pausa em focusin para acessibilidade por teclado
+   - Suporta re-renderização limpa (tempo real Firestore) sem vazamento
 ========================================= */
 
 import { CAROUSEL_CONFIG } from './config.js';
@@ -42,24 +44,13 @@ function buildShortAriaLabel(title) {
 function buildRowSequence(items, rowIndex) {
     if (!items.length) return [];
     if (rowIndex === 0) {
-        const list = items.map((video) => ({ video, isAccessible: true }));
-        // Completa para pelo menos 5 cards visuais na faixa, marcando preenchimento como decorativo
-        if (list.length < 5) {
-            const extra = items[2] || items[0];
-            list.push({ video: extra, isAccessible: false });
-        }
-        return list;
+        return items.map((video) => ({ video, isAccessible: true }));
     }
 
     const rotated = items.length > 1
         ? [items[items.length - 1], ...items.slice(0, items.length - 1)]
         : [...items];
-    const list = rotated.map((video) => ({ video, isAccessible: false }));
-    if (list.length < 5) {
-        const extra = rotated[1] || rotated[0];
-        list.push({ video: extra, isAccessible: false });
-    }
-    return list;
+    return rotated.map((video) => ({ video, isAccessible: false }));
 }
 
 function createShortCard(video, { isAccessible }) {
@@ -129,15 +120,11 @@ function createShortCard(video, { isAccessible }) {
     const info = document.createElement('div');
     info.className = 'short__info';
 
-    const tag = document.createElement('span');
-    tag.className = 'short__tag';
-    tag.textContent = video.badge;
-
     const heading = document.createElement('h3');
     heading.className = 'short__titulo';
     heading.textContent = video.title;
 
-    info.append(tag, heading);
+    info.append(heading);
     trigger.append(wrapper, info);
     card.appendChild(trigger);
 
@@ -271,17 +258,20 @@ export function initShortsCarousel(videoRecords) {
 
         origCards.forEach((card) => fita.appendChild(card));
 
-        // Clones para loop contínuo (ocultos para leitores de tela e fora do foco por teclado)
-        sequence.forEach(({ video }) => {
-            const cloneCard = createShortCard(video, { isAccessible: false });
-            fita.appendChild(cloneCard);
-        });
+        // Clones suficientes para preencher telas largas (1440px+ / ultrawide) sem lacuna em nenhuma direção
+        const cloneSets = Math.max(2, Math.ceil(2200 / Math.max(240, sequence.length * 176)));
+        for (let copy = 0; copy < cloneSets; copy++) {
+            sequence.forEach(({ video }) => {
+                const cloneCard = createShortCard(video, { isAccessible: false });
+                fita.appendChild(cloneCard);
+            });
+        }
 
         const direction = row.dataset.direction === 'right' ? -1 : 1;
 
         let cachedSetW = 0;
         const measureSetWidth = () => {
-            const gap = parseFloat(getComputedStyle(fita).gap) || 16;
+            const gap = parseFloat(getComputedStyle(fita).gap) || 14;
             let total = 0;
             origCards.forEach((card) => {
                 total += card.offsetWidth;
@@ -303,11 +293,15 @@ export function initShortsCarousel(videoRecords) {
         let offset = 0;
         let lastTime = null;
         let hoverPaused = false;
+        let focusPaused = false;
         let pointerDown = false;
+        let activeTouchId = null;
         let isDragging = false;
         let suppressNextClick = false;
         let dragStartX = 0;
+        let dragStartY = 0;
         let dragStartOffset = 0;
+        let touchAxis = null;
         let rafId = 0;
         let disposed = false;
 
@@ -317,7 +311,7 @@ export function initShortsCarousel(videoRecords) {
             const dt = Math.min((ts - lastTime) / 1000, CAROUSEL_CONFIG.maxDeltaSec);
             lastTime = ts;
 
-            if (!globallyPaused && !modalPaused && !hoverPaused && !isDragging && cachedSetW > 0) {
+            if (!globallyPaused && !modalPaused && !hoverPaused && !focusPaused && !isDragging && cachedSetW > 0) {
                 offset += direction * CAROUSEL_CONFIG.speedPxPerSec * dt;
             }
 
@@ -340,6 +334,13 @@ export function initShortsCarousel(videoRecords) {
         };
         const onMouseEnter = () => { hoverPaused = true; };
         const onMouseLeave = () => { if (!pointerDown) hoverPaused = false; };
+        const onFocusIn = () => { focusPaused = true; };
+        const onFocusOut = (e) => {
+            if (!row.contains(e.relatedTarget)) {
+                focusPaused = false;
+                lastTime = null;
+            }
+        };
         const onMouseDown = (e) => {
             if (e.button !== 0) return;
             pointerDown = true;
@@ -360,57 +361,96 @@ export function initShortsCarousel(videoRecords) {
                 offset = dragStartOffset + dx;
             }
         };
-        const onMouseUp = () => {
-            if (!pointerDown) return;
+        const resetDragState = ({ suppressClick = false } = {}) => {
             pointerDown = false;
+            activeTouchId = null;
+            touchAxis = null;
             if (isDragging) {
                 isDragging = false;
-                suppressNextClick = true;
                 row.classList.remove('dragging');
-                setTimeout(() => { suppressNextClick = false; }, 0);
+                if (suppressClick) {
+                    suppressNextClick = true;
+                    setTimeout(() => { suppressNextClick = false; }, 50);
+                }
             }
             hoverPaused = false;
             lastTime = null;
         };
+        const onMouseUp = () => {
+            if (!pointerDown || activeTouchId !== null) return;
+            resetDragState({ suppressClick: isDragging });
+        };
+        const findActiveTouch = (touchList) => {
+            if (!touchList || activeTouchId === null) return null;
+            for (let i = 0; i < touchList.length; i++) {
+                if (touchList[i].identifier === activeTouchId) return touchList[i];
+            }
+            return null;
+        };
         const onTouchStart = (e) => {
+            if (!e.changedTouches || !e.changedTouches.length) return;
+            // Ignora segundos dedos durante um arraste já ativo (evita saltos no carrossel)
+            if (pointerDown && activeTouchId !== null) return;
+            const primary = e.changedTouches[0];
             pointerDown = true;
+            activeTouchId = primary.identifier;
             isDragging = false;
             suppressNextClick = false;
-            hoverPaused = true;
-            dragStartX = e.touches[0].clientX;
+            touchAxis = null;
+            dragStartX = primary.clientX;
+            dragStartY = primary.clientY;
             dragStartOffset = offset;
         };
         const onTouchMove = (e) => {
-            if (!pointerDown) return;
-            const dx = dragStartX - e.touches[0].clientX;
-            if (!isDragging && Math.abs(dx) > DRAG_THRESHOLD_PX) {
-                isDragging = true;
+            if (!pointerDown || activeTouchId === null) return;
+            const touch = findActiveTouch(e.touches);
+            if (!touch) return;
+
+            const dx = dragStartX - touch.clientX;
+            const dy = dragStartY - touch.clientY;
+
+            if (touchAxis === null) {
+                if (Math.abs(dx) < DRAG_THRESHOLD_PX && Math.abs(dy) < DRAG_THRESHOLD_PX) {
+                    return;
+                }
+                touchAxis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
+                if (touchAxis === 'x') {
+                    isDragging = true;
+                    hoverPaused = true;
+                    row.classList.add('dragging');
+                }
             }
-            if (isDragging) {
+
+            if (touchAxis === 'x') {
+                if (e.cancelable) e.preventDefault();
                 offset = dragStartOffset + dx;
             }
         };
-        const onTouchEnd = () => {
-            if (!pointerDown) return;
-            pointerDown = false;
-            if (isDragging) {
-                isDragging = false;
-                suppressNextClick = true;
-                setTimeout(() => { suppressNextClick = false; }, 50);
+        const onTouchEnd = (e) => {
+            if (!pointerDown || activeTouchId === null) return;
+            // Mantém o arraste se apenas um segundo dedo foi solto
+            if (e.type === 'touchend' && findActiveTouch(e.touches)) return;
+            resetDragState({ suppressClick: isDragging });
+        };
+        const onWindowBlur = () => {
+            if (pointerDown || isDragging) {
+                resetDragState({ suppressClick: false });
             }
-            hoverPaused = false;
-            lastTime = null;
         };
 
         row.addEventListener('click', onClickCapture, true);
         row.addEventListener('mouseenter', onMouseEnter);
         row.addEventListener('mouseleave', onMouseLeave);
+        row.addEventListener('focusin', onFocusIn);
+        row.addEventListener('focusout', onFocusOut);
         row.addEventListener('mousedown', onMouseDown);
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
+        window.addEventListener('blur', onWindowBlur);
         row.addEventListener('touchstart', onTouchStart, { passive: true });
-        row.addEventListener('touchmove', onTouchMove, { passive: true });
+        row.addEventListener('touchmove', onTouchMove, { passive: false });
         row.addEventListener('touchend', onTouchEnd);
+        row.addEventListener('touchcancel', onTouchEnd);
 
         activeCleanups.push(() => {
             disposed = true;
@@ -420,12 +460,16 @@ export function initShortsCarousel(videoRecords) {
             row.removeEventListener('click', onClickCapture, true);
             row.removeEventListener('mouseenter', onMouseEnter);
             row.removeEventListener('mouseleave', onMouseLeave);
+            row.removeEventListener('focusin', onFocusIn);
+            row.removeEventListener('focusout', onFocusOut);
             row.removeEventListener('mousedown', onMouseDown);
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);
+            window.removeEventListener('blur', onWindowBlur);
             row.removeEventListener('touchstart', onTouchStart);
             row.removeEventListener('touchmove', onTouchMove);
             row.removeEventListener('touchend', onTouchEnd);
+            row.removeEventListener('touchcancel', onTouchEnd);
         });
     });
 }

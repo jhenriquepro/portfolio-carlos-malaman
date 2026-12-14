@@ -2,10 +2,9 @@
    PORTFOLIO.JS — Renderização sob demanda dos projetos horizontais
 ========================================= */
 
-import { t } from './i18n.js';
-import { observeReveals } from './navigation.js';
+import { getCurrentLanguage, t } from './i18n.js';
 import { openVideoModal } from './player.js';
-import { FALLBACK_THUMBNAIL_DATA_URI, formatDuration, getPublishedVideosByType } from './video-utils.js';
+import { FALLBACK_THUMBNAIL_DATA_URI, formatDuration, formatViewCount, getPublishedVideosByType } from './video-utils.js';
 
 let languageListenerBound = false;
 
@@ -20,19 +19,41 @@ function createPlayIconSvg() {
     return svg;
 }
 
+function createViewsIconSvg() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'square');
+    svg.setAttribute('stroke-linejoin', 'miter');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z');
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '3');
+    svg.append(path, circle);
+    return svg;
+}
+
+function buildViewsText(viewCount, lang = getCurrentLanguage()) {
+    const formatted = formatViewCount(viewCount, lang);
+    if (!formatted) return '';
+    return `${formatted} ${t('portfolio.viewsSuffix', lang)}`;
+}
+
 function buildPlayAriaLabel(title) {
     return `${t('player.playVideo')}: ${title}`;
 }
 
 function createPortfolioCard(video, index) {
     const card = document.createElement('article');
-    card.className = 'video__card reveal';
+    card.className = 'video__card';
     if (video.featured) {
         card.classList.add('video__card--featured');
     }
-    const delayMod = index % 3;
-    if (delayMod === 1) card.classList.add('reveal--delay-1');
-    if (delayMod === 2) card.classList.add('reveal--delay-2');
 
     const trigger = document.createElement('button');
     trigger.type = 'button';
@@ -69,7 +90,6 @@ function createPortfolioCard(video, index) {
 
     wrapper.append(img, overlay);
 
-    // Duração no canto inferior direito quando cadastrada
     const formattedDuration = formatDuration(video.durationSeconds);
     if (formattedDuration) {
         const durEl = document.createElement('span');
@@ -78,7 +98,6 @@ function createPortfolioCard(video, index) {
         wrapper.appendChild(durEl);
     }
 
-    // Badge de destaque controlado quando featured === true
     if (video.featured) {
         const featEl = document.createElement('span');
         featEl.className = 'video__featured__badge';
@@ -93,18 +112,31 @@ function createPortfolioCard(video, index) {
     const rowTop = document.createElement('div');
     rowTop.className = 'video__info__top';
 
-    const tag = document.createElement('span');
-    tag.className = 'video__tag';
-    tag.textContent = video.badge;
+    const indexEl = document.createElement('span');
+    indexEl.className = 'video__index';
+    indexEl.setAttribute('aria-hidden', 'true');
+    indexEl.textContent = String(index + 1).padStart(2, '0');
 
     const heading = document.createElement('h3');
     heading.className = 'video__titulo';
     heading.textContent = video.title;
 
-    rowTop.append(tag, heading);
+    rowTop.append(indexEl, heading);
     info.appendChild(rowTop);
 
-    // Ferramentas utilizadas quando cadastradas
+    if (video.viewCount && video.viewCount > 0) {
+        const viewsEl = document.createElement('span');
+        viewsEl.className = 'video__views';
+        viewsEl.dataset.viewCount = String(video.viewCount);
+
+        const viewsText = document.createElement('span');
+        viewsText.className = 'video__views__text';
+        viewsText.textContent = buildViewsText(video.viewCount);
+
+        viewsEl.append(createViewsIconSvg(), viewsText);
+        info.appendChild(viewsEl);
+    }
+
     if (video.tools.length > 0) {
         const toolsList = document.createElement('div');
         toolsList.className = 'video__tools';
@@ -131,6 +163,13 @@ function bindLanguageSync() {
         if (!grid) return;
         grid.querySelectorAll('.video__trigger[data-video-title]').forEach((btn) => {
             btn.setAttribute('aria-label', buildPlayAriaLabel(btn.dataset.videoTitle));
+        });
+        grid.querySelectorAll('.video__views[data-view-count]').forEach((el) => {
+            const count = Number(el.dataset.viewCount);
+            const textEl = el.querySelector('.video__views__text');
+            if (textEl && count > 0) {
+                textEl.textContent = buildViewsText(count);
+            }
         });
     });
 }
@@ -205,5 +244,4 @@ export function initPortfolio(videoRecords) {
         fragment.appendChild(createPortfolioCard(video, index));
     });
     grid.appendChild(fragment);
-    observeReveals(grid);
 }
