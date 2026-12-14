@@ -52,7 +52,6 @@ export const SUGGESTED_TOOLS = Object.freeze([
     'Premiere Pro',
     'After Effects',
     'Photoshop',
-    'Frame.io',
     'Sound Design',
     'DaVinci Resolve',
 ]);

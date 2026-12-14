@@ -411,7 +411,7 @@ button {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    opacity: 0.78;
+    opacity: 0.56;
 }
 
 .hero__scrim {
@@ -422,10 +422,10 @@ button {
     background:
         linear-gradient(
             180deg,
-            rgba(17, 15, 24, 0.58) 0%,
-            rgba(17, 15, 24, 0.42) 38%,
-            rgba(17, 15, 24, 0.50) 70%,
-            rgba(17, 15, 24, 0.88) 100%
+            rgba(17, 15, 24, 0.66) 0%,
+            rgba(17, 15, 24, 0.52) 38%,
+            rgba(17, 15, 24, 0.62) 70%,
+            rgba(17, 15, 24, 0.92) 100%
         );
 }
 
@@ -687,26 +687,30 @@ button {
 .ferramentas__lista {
     list-style: none;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
 }
 
 .ferramenta__item {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    padding: 10px 6px;
     background: var(--bg-ink);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 600;
+    line-height: 1.2;
     color: var(--cream);
 }
 
 .ferramenta__item img {
-    width: 20px;
-    height: 20px;
+    width: 23px;
+    height: 23px;
     object-fit: contain;
     flex-shrink: 0;
 }
@@ -1668,7 +1672,7 @@ button {
     }
 
     .ferramenta__item {
-        padding: 11px 12px;
+        padding: 12px 8px;
     }
 
     .portfolio__grade {

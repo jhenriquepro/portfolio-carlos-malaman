@@ -55,7 +55,7 @@ Storytelling-first, fluid-pacing video editor focused on geek culture (with cros
 ## Evidence on Hand
 
 - **Portrait photo:** `WebsiteIA/assets/images/profile/carlos-malaman.png`.
-- **Tool icons:** `WebsiteIA/assets/images/tools/premiere-pro.png`, `after-effects.png`, `photoshop.png`, `frame-io.png`.
+- **Tool icons:** `WebsiteIA/assets/images/tools/premiere-pro.png`, `after-effects.png`, `photoshop.png`.
 - **Language flags:** `WebsiteIA/assets/images/flags/us.png`, `br.png`.
 - **Raw showreel video (50s, ~158.8 MB):** `WebsiteIA/assets/videos/source/Compilado 1-.mp4` (ready to transcode to optimized `showreel.webm`, `showreel.mp4`, and `showreel-poster.webp`).
 - **Real video catalog:** 6 horizontal YouTube edits (`Terraria`, `Playstation 2`, `Undertale`, `Invencível`, `Fiona & Cake` @ 199s, `Roguelike` @ 337s) and 4 vertical Shorts (`Nintendo`, `Undertale`, `Terraria`, `Playstation 2`) live in Firestore and mirrored in `WebsiteIA/js/videos.data.js`.
