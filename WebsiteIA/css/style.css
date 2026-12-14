@@ -976,6 +976,23 @@ button {
     overflow: hidden;
 }
 
+.video__views {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+
+.video__views svg {
+    width: 15px;
+    height: 15px;
+    color: var(--gold);
+    flex-shrink: 0;
+}
+
 .video__tools {
     display: flex;
     flex-wrap: wrap;

@@ -4,7 +4,7 @@
 
 import { DEFAULT_LANG, STORAGE_KEYS, SUPPORTED_LANGS } from '../config.js';
 import { getMissingFirebaseFields, isFirebaseConfigured } from '../firebase.config.js';
-import { FALLBACK_THUMBNAIL_DATA_URI, formatDuration } from '../video-utils.js';
+import { FALLBACK_THUMBNAIL_DATA_URI, formatDuration, formatViewCount } from '../video-utils.js';
 import {
     createVideoAdmin,
     deleteVideoAdmin,
@@ -64,6 +64,7 @@ const ADMIN_COPY = {
         'form.titleLabel': 'Project Title',
         'form.durationLabel': 'Duration (mm:ss or sec)',
         'form.startLabel': 'Start Time (sec)',
+        'form.viewsLabel': 'Views (optional)',
         'form.toolsLabel': 'Tools Used',
         'form.publishedLabel': 'Published on public site',
         'form.featuredLabel': 'Highlight as Featured',
@@ -120,6 +121,7 @@ const ADMIN_COPY = {
         'form.titleLabel': 'Título do Projeto',
         'form.durationLabel': 'Duração (mm:ss ou seg)',
         'form.startLabel': 'Início (seg)',
+        'form.viewsLabel': 'Visualizações (opcional)',
         'form.toolsLabel': 'Ferramentas Utilizadas',
         'form.publishedLabel': 'Publicado no site público',
         'form.featuredLabel': 'Marcar como Destaque',
@@ -327,6 +329,7 @@ function renderVideosList() {
         sub.className = 'admin-video-sub';
         const infoParts = [`#${video.sortOrder}`, video.platform.toUpperCase()];
         if (video.durationSeconds) infoParts.push(formatDuration(video.durationSeconds));
+        if (video.viewCount) infoParts.push(`${formatViewCount(video.viewCount, currentLang)} views`);
         if (video.startSeconds > 0) infoParts.push(`start=${video.startSeconds}s`);
         if (video.tools.length) infoParts.push(video.tools.join(', '));
         sub.textContent = infoParts.join(' · ');

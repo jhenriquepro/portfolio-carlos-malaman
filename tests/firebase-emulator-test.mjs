@@ -85,6 +85,7 @@ function toFirestoreVideoFields(overrides = {}) {
         fullTitle: 'Terraria',
         badge: 'YouTube',
         durationSeconds: 320,
+        viewCount: null,
         tools: ['Premiere Pro', 'After Effects'],
         featured: false,
         sortOrder: 1,
@@ -140,12 +141,20 @@ async function testFirestoreRules(adminUser, intruderUser) {
         results.push({ name, status: 'PASS' });
     };
 
-    // 1. Admin cria 1 vídeo publicado e 1 rascunho
+    // 1. Admin cria 1 vídeo publicado (com viewCount), 1 legado sem chave viewCount e 1 rascunho
     const createPub = await fsRequest('PATCH', 'videos/rule-pub-1', {
         idToken: adminUser.idToken,
-        body: toFirestoreVideoFields({ title: 'Published Test', published: true, sortOrder: 1 }),
+        body: toFirestoreVideoFields({ title: 'Published Test', published: true, sortOrder: 1, viewCount: 1200000 }),
     });
     check('admin_create_published_video', createPub.status === 200, createPub.text);
+
+    const legacyFields = toFirestoreVideoFields({ title: 'Legacy No ViewCount', published: true, sortOrder: 3 });
+    delete legacyFields.fields.viewCount;
+    const createLegacy = await fsRequest('PATCH', 'videos/rule-pub-legacy', {
+        idToken: adminUser.idToken,
+        body: legacyFields,
+    });
+    check('admin_create_legacy_without_viewCount', createLegacy.status === 200, createLegacy.text);
 
     const createDraft = await fsRequest('PATCH', 'videos/rule-draft-1', {
         idToken: adminUser.idToken,
@@ -279,6 +288,9 @@ async function testFirestoreRules(adminUser, intruderUser) {
         ['reject_negative_sortOrder', toFirestoreVideoFields({ sortOrder: -5 })],
         ['reject_too_many_tools', toFirestoreVideoFields({ tools: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] })],
         ['reject_untrusted_thumbnail', toFirestoreVideoFields({ thumbnailUrl: 'https://evil.com/thumb.jpg' })],
+        ['reject_negative_viewCount', toFirestoreVideoFields({ viewCount: -10 })],
+        ['reject_string_viewCount', toFirestoreVideoFields({ viewCount: '1200' })],
+        ['reject_huge_viewCount', toFirestoreVideoFields({ viewCount: 99999999999 })],
         ['reject_extra_unknown_field', toFirestoreVideoFields({ injectedField: 'hack' })],
     ];
 
@@ -538,13 +550,15 @@ async function testBrowserAdminAndPublicRealtime(baseUrl, adminCreds, intruderCr
         assert.ok(toastImport2.includes(': 0 imported') && toastImport2.includes('10 already present'), `Idempotência falhou: ${toastImport2}`);
         assert.equal(await cdp.eval(`document.getElementById('stat-total').textContent`), '10');
 
-        // G. Criar 7º vídeo de Portfólio com duração, ferramentas e destaque
+        // G. Criar 7º vídeo de Portfólio com duração, views (1.200.000), ferramentas e destaque
         await cdp.eval(`(() => {
             document.getElementById('btn-new-video').click();
             document.getElementById('field-url').value = 'https://youtu.be/dQw4w9WgXcQ?t=42s';
             document.getElementById('field-url').dispatchEvent(new Event('input', { bubbles: true }));
             document.getElementById('field-title').value = 'E2E Featured Edit';
             document.getElementById('field-duration').value = '08:30';
+            document.getElementById('field-views').value = '1200000';
+            document.getElementById('field-views').dispatchEvent(new Event('input', { bubbles: true }));
             document.querySelectorAll('#tools-checkboxes input[type="checkbox"]')[0].checked = true;
             document.querySelectorAll('#tools-checkboxes input[type="checkbox"]')[1].checked = true;
             document.getElementById('field-featured').checked = true;
@@ -582,6 +596,8 @@ async function testBrowserAdminAndPublicRealtime(baseUrl, adminCreds, intruderCr
                 secondTitle: titles[1],
                 featuredTitle: featuredCard?.querySelector('.video__titulo')?.textContent,
                 featuredDuration: featuredCard?.querySelector('.video__duration')?.textContent,
+                featuredViewsEn: featuredCard?.querySelector('.video__views__text')?.textContent,
+                cardsWithViewsCount: document.querySelectorAll('#portfolio-grade .video__views').length,
                 featuredTools: Array.from(featuredCard?.querySelectorAll('.video__tool__pill') || []).map(p => p.textContent),
                 shortFocusable: Array.from(document.querySelectorAll('.short__trigger')).filter(b => b.tabIndex >= 0).length,
                 iframes: document.querySelectorAll('iframe').length,
@@ -592,9 +608,17 @@ async function testBrowserAdminAndPublicRealtime(baseUrl, adminCreds, intruderCr
         assert.equal(publicAfterAdmin.secondTitle, 'Terraria');
         assert.equal(publicAfterAdmin.featuredTitle, 'E2E Featured Edit');
         assert.equal(publicAfterAdmin.featuredDuration, '8:30');
+        assert.equal(publicAfterAdmin.featuredViewsEn, '1.2M views');
+        assert.equal(publicAfterAdmin.cardsWithViewsCount, 1);
         assert.deepEqual(publicAfterAdmin.featuredTools, ['Premiere Pro', 'After Effects']);
         assert.equal(publicAfterAdmin.shortFocusable, 4);
         assert.equal(publicAfterAdmin.iframes, 0);
+
+        // Verifica tradução localizada das views em PT (1,2 mi views) e volta para EN
+        await cdp.eval(`document.getElementById('btn-lang').click()`);
+        const featuredViewsPt = await cdp.eval(`document.querySelector('#portfolio-grade .video__card--featured .video__views__text')?.textContent || ''`);
+        assert.ok(featuredViewsPt.includes('1,2') && featuredViewsPt.includes('mi'), `Esperado formato PT (1,2 mi), obtido: ${featuredViewsPt}`);
+        await cdp.eval(`document.getElementById('btn-lang').click()`);
 
         // J. Voltar ao /admin (sessão persistida!), editar título, ocultar (unpublish) e excluir o 7º vídeo via modal de confirmação
         await cdp.send('Page.navigate', { url: `${baseUrl}/admin` });

@@ -44,23 +44,13 @@ function buildShortAriaLabel(title) {
 function buildRowSequence(items, rowIndex) {
     if (!items.length) return [];
     if (rowIndex === 0) {
-        const list = items.map((video) => ({ video, isAccessible: true }));
-        if (list.length < 5) {
-            const extra = items[2] || items[0];
-            list.push({ video: extra, isAccessible: false });
-        }
-        return list;
+        return items.map((video) => ({ video, isAccessible: true }));
     }
 
     const rotated = items.length > 1
         ? [items[items.length - 1], ...items.slice(0, items.length - 1)]
         : [...items];
-    const list = rotated.map((video) => ({ video, isAccessible: false }));
-    if (list.length < 5) {
-        const extra = rotated[1] || rotated[0];
-        list.push({ video: extra, isAccessible: false });
-    }
-    return list;
+    return rotated.map((video) => ({ video, isAccessible: false }));
 }
 
 function createShortCard(video, { isAccessible }) {

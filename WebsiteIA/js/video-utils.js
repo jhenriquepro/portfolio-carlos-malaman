@@ -103,6 +103,37 @@ export function parseDurationInput(rawValue) {
     return parsed > 0 ? parsed : null;
 }
 
+export function parseViewCountInput(rawValue) {
+    if (rawValue === null || rawValue === undefined || rawValue === '') return null;
+    let num;
+    if (typeof rawValue === 'number') {
+        num = rawValue;
+    } else if (typeof rawValue === 'string') {
+        const cleaned = rawValue.trim().replace(/[\s.,_]/g, '');
+        if (!/^\d+$/.test(cleaned)) return null;
+        num = Number(cleaned);
+    } else {
+        return null;
+    }
+    if (!Number.isFinite(num) || num <= 0) return null;
+    return Math.min(10000000000, Math.floor(num));
+}
+
+export function formatViewCount(count, lang = 'en') {
+    if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0) {
+        return '';
+    }
+    const locale = lang === 'pt' ? 'pt-BR' : 'en-US';
+    try {
+        return new Intl.NumberFormat(locale, {
+            notation: 'compact',
+            maximumFractionDigits: 1,
+        }).format(Math.floor(count));
+    } catch {
+        return String(Math.floor(count));
+    }
+}
+
 export function parseYouTubeUrl(rawUrl) {
     if (!isSafeHttpsUrl(rawUrl)) return null;
 
@@ -327,6 +358,7 @@ export function normalizeVideoRecord(raw) {
         badge,
         startSeconds,
         durationSeconds: parseDurationInput(raw.durationSeconds),
+        viewCount: parseViewCountInput(raw.viewCount),
         tools,
         featured: Boolean(raw.featured),
         sortOrder: typeof raw.sortOrder === 'number' && Number.isFinite(raw.sortOrder)

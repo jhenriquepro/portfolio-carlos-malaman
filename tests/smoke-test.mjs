@@ -161,6 +161,8 @@ async function runUnitChecks() {
         getPublishedVideosByType,
         formatDuration,
         parseDurationInput,
+        parseViewCountInput,
+        formatViewCount,
     } = await import('../WebsiteIA/js/video-utils.js');
     const { isFirebaseConfigured } = await import('../WebsiteIA/js/firebase.config.js');
 
@@ -177,6 +179,14 @@ async function runUnitChecks() {
     assert.equal(parseVideoUrl('https://www.tiktok.com/@malamanoficial/video/7345678901234567890').platform, 'tiktok');
     assert.equal(parseDurationInput('12:40'), 760);
     assert.equal(formatDuration(760), '12:40');
+    assert.equal(parseViewCountInput('1.200.000'), 1200000);
+    assert.equal(parseViewCountInput(0), null);
+    assert.equal(parseViewCountInput(''), null);
+    assert.equal(parseViewCountInput(-10), null);
+    assert.equal(formatViewCount(1200000, 'en'), '1.2M');
+    assert.ok(formatViewCount(1200000, 'pt').includes('1,2') && formatViewCount(1200000, 'pt').includes('mi'));
+    assert.equal(formatViewCount(0, 'en'), '');
+    assert.equal(formatViewCount(null, 'en'), '');
 
     // Rejeições de segurança
     for (const bad of [
@@ -317,7 +327,10 @@ async function runBrowserSuite(baseUrl) {
                 cls: Number(window.__PERF.cls.toFixed(4)),
                 iframeCount: document.querySelectorAll('iframe').length,
                 portfolioCount: document.querySelectorAll('#portfolio-grade .video__card').length,
+                shortsRowCount: document.querySelectorAll('.shorts__carrossel').length,
                 shortFocusable: Array.from(document.querySelectorAll('.short__trigger')).filter(b => b.tabIndex >= 0).length,
+                contactSecondaryOrder: Array.from(document.querySelectorAll('.contatos__redes .contatos__rede')).map(a => a.id),
+                zeroViewsRendered: Array.from(document.querySelectorAll('.video__views')).some(el => /^0\b/.test(el.textContent.trim())),
                 clientsHidden: getComputedStyle(document.getElementById('clientes')).display === 'none',
                 clientsNavHidden: Array.from(document.querySelectorAll('[data-clients-nav]')).every(el => getComputedStyle(el).display === 'none'),
                 ytjobsVisible: getComputedStyle(document.getElementById('cta-ytjobs')).display !== 'none'
@@ -340,7 +353,14 @@ async function runBrowserSuite(baseUrl) {
         assert.equal(perfMetrics.iframeCount, 0, 'Zero iframes antes de interação');
         assert.equal(ytPlayerReqsInitial.length, 0, 'Zero requisições a player YouTube no load inicial');
         assert.equal(perfMetrics.portfolioCount, 6, '6 cards de portfólio renderizados');
+        assert.equal(perfMetrics.shortsRowCount, 1, 'Shorts deve ter exatamente 1 fileira (B2)');
         assert.equal(perfMetrics.shortFocusable, 4, 'Apenas 4 Shorts focáveis por teclado');
+        assert.deepEqual(
+            perfMetrics.contactSecondaryOrder,
+            ['cta-contact-twitter', 'cta-contact-ytjobs', 'cta-contact-email'],
+            'Contato secundário na ordem Twitter / YTJobs / Email (B4)'
+        );
+        assert.equal(perfMetrics.zeroViewsRendered, false, 'Nunca exibir "0" em views vazias (B1)');
         assert.equal(perfMetrics.clientsHidden, true, 'Seção clientes realmente oculta (display: none)');
         assert.equal(perfMetrics.clientsNavHidden, true, 'Links de clientes realmente ocultos (display: none)');
         assert.equal(perfMetrics.ytjobsVisible, true, 'Botão YTJobs visível e configurado no Hero');
