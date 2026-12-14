@@ -331,6 +331,20 @@ async function runBrowserSuite(baseUrl) {
                 shortFocusable: Array.from(document.querySelectorAll('.short__trigger')).filter(b => b.tabIndex >= 0).length,
                 contactSecondaryOrder: Array.from(document.querySelectorAll('.contatos__redes .contatos__rede')).map(a => a.id),
                 zeroViewsRendered: Array.from(document.querySelectorAll('.video__views')).some(el => /^0\b/.test(el.textContent.trim())),
+                headerLogoRemoved: document.querySelector('#cabecalho .brand-sticker') === null
+                    && document.querySelector('#cabecalho .cabecalho__nome')?.textContent.trim() === 'Carlos Malaman',
+                faviconIntact: Boolean(document.querySelector('link[rel="icon"]')?.getAttribute('href')),
+                devLinkText: document.querySelector('a.rodape__dev__link')?.textContent.trim() || '',
+                footerCenteredDesktop: (() => {
+                    const meta = document.querySelector('.rodape__meta')?.getBoundingClientRect();
+                    const texto = document.querySelector('.rodape__texto')?.getBoundingClientRect();
+                    const dev = document.querySelector('.rodape__dev')?.getBoundingClientRect();
+                    if (!meta || !texto || !dev) return false;
+                    const vpCenter = document.documentElement.clientWidth / 2;
+                    return Math.abs((meta.left + meta.width / 2) - vpCenter) <= 2
+                        && Math.abs((texto.left + texto.width / 2) - vpCenter) <= 2
+                        && Math.abs((dev.left + dev.width / 2) - vpCenter) <= 2;
+                })(),
                 clientsHidden: getComputedStyle(document.getElementById('clientes')).display === 'none',
                 clientsNavHidden: Array.from(document.querySelectorAll('[data-clients-nav]')).every(el => getComputedStyle(el).display === 'none'),
                 ytjobsVisible: getComputedStyle(document.getElementById('cta-ytjobs')).display !== 'none'
@@ -361,6 +375,10 @@ async function runBrowserSuite(baseUrl) {
             'Contato secundário na ordem Twitter / YTJobs / Email (B4)'
         );
         assert.equal(perfMetrics.zeroViewsRendered, false, 'Nunca exibir "0" em views vazias (B1)');
+        assert.equal(perfMetrics.headerLogoRemoved, true, 'Logo CM removida do cabeçalho mantendo CARLOS MALAMAN (C1)');
+        assert.equal(perfMetrics.faviconIntact, true, 'Favicon preservado (C1)');
+        assert.equal(perfMetrics.devLinkText, 'JHENRIQUE_DEV', 'Texto do crédito corrigido para JHENRIQUE_DEV (C2)');
+        assert.equal(perfMetrics.footerCenteredDesktop, true, 'Linhas do rodapé centralizadas no desktop (C2)');
         assert.equal(perfMetrics.clientsHidden, true, 'Seção clientes realmente oculta (display: none)');
         assert.equal(perfMetrics.clientsNavHidden, true, 'Links de clientes realmente ocultos (display: none)');
         assert.equal(perfMetrics.ytjobsVisible, true, 'Botão YTJobs visível e configurado no Hero');
@@ -461,6 +479,16 @@ async function runBrowserSuite(baseUrl) {
                 discordInFold: dRect.bottom <= 844 && dRect.height >= 44,
                 discordBeforeOthers: discordCardTop < redesTop,
                 langVisibleInHeader: langRect.width >= 44 && langRect.height >= 44 && langRect.right <= 390,
+                footerCenteredMobile: (() => {
+                    const meta = document.querySelector('.rodape__meta')?.getBoundingClientRect();
+                    const texto = document.querySelector('.rodape__texto')?.getBoundingClientRect();
+                    const dev = document.querySelector('.rodape__dev')?.getBoundingClientRect();
+                    if (!meta || !texto || !dev) return false;
+                    const vpCenter = document.documentElement.clientWidth / 2;
+                    return Math.abs((meta.left + meta.width / 2) - vpCenter) <= 2
+                        && Math.abs((texto.left + texto.width / 2) - vpCenter) <= 2
+                        && Math.abs((dev.left + dev.width / 2) - vpCenter) <= 2;
+                })(),
             };
         })()`);
         assert.deepEqual(mobilePriority, {
@@ -469,6 +497,7 @@ async function runBrowserSuite(baseUrl) {
             discordInFold: true,
             discordBeforeOthers: true,
             langVisibleInHeader: true,
+            footerCenteredMobile: true,
         });
 
         const mobileMenu = await cdp.eval(`(() => {
