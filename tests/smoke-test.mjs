@@ -334,6 +334,10 @@ async function runBrowserSuite(baseUrl) {
                 headerLogoRemoved: document.querySelector('#cabecalho .brand-sticker') === null
                     && document.querySelector('#cabecalho .cabecalho__nome')?.textContent.trim() === 'Carlos Malaman',
                 faviconIntact: Boolean(document.querySelector('link[rel="icon"]')?.getAttribute('href')),
+                hookyePublicPresent: (() => {
+                    const el = document.querySelector('script[src="https://usehookye.com/o.js"]');
+                    return Boolean(el && el.async && el.getAttribute('data-w') === 'cmwqtwmgk0001l2086ggvhl5p');
+                })(),
                 devLinkText: document.querySelector('a.rodape__dev__link')?.textContent.trim() || '',
                 footerCenteredDesktop: (() => {
                     const meta = document.querySelector('.rodape__meta')?.getBoundingClientRect();
@@ -377,6 +381,7 @@ async function runBrowserSuite(baseUrl) {
         assert.equal(perfMetrics.zeroViewsRendered, false, 'Nunca exibir "0" em views vazias (B1)');
         assert.equal(perfMetrics.headerLogoRemoved, true, 'Logo CM removida do cabeçalho mantendo CARLOS MALAMAN (C1)');
         assert.equal(perfMetrics.faviconIntact, true, 'Favicon preservado (C1)');
+        assert.equal(perfMetrics.hookyePublicPresent, true, 'Script Hookye presente no site público (Bloco D)');
         assert.equal(perfMetrics.devLinkText, 'JHENRIQUE_DEV', 'Texto do crédito corrigido para JHENRIQUE_DEV (C2)');
         assert.equal(perfMetrics.footerCenteredDesktop, true, 'Linhas do rodapé centralizadas no desktop (C2)');
         assert.equal(perfMetrics.clientsHidden, true, 'Seção clientes realmente oculta (display: none)');
@@ -532,12 +537,14 @@ async function runBrowserSuite(baseUrl) {
             const dashHidden = getComputedStyle(document.getElementById('view-dashboard')).display === 'none';
             const logoutHidden = getComputedStyle(document.getElementById('admin-logout-btn')).display === 'none';
             const robots = document.querySelector('meta[name="robots"]')?.content || '';
-            return { setupVisible, loginVisible, dashHidden, logoutHidden, robots };
+            const hookyeAdminAbsent = document.querySelector('script[src*="usehookye.com"]') === null;
+            return { setupVisible, loginVisible, dashHidden, logoutHidden, robots, hookyeAdminAbsent };
         })()`);
         assert.equal(adminCheck.setupVisible || adminCheck.loginVisible, true, '/admin deve exibir view-setup ou view-login');
         assert.equal(adminCheck.dashHidden, true, '#view-dashboard oculto sem autenticação');
         assert.equal(adminCheck.logoutHidden, true, '#admin-logout-btn oculto sem autenticação');
         assert.equal(adminCheck.robots, 'noindex, nofollow');
+        assert.equal(adminCheck.hookyeAdminAbsent, true, 'Script Hookye NÃO deve existir em /admin (Bloco D)');
 
         await navigateAndWait(`${baseUrl}/admin/`);
         await wait(400);
@@ -553,10 +560,10 @@ async function runBrowserSuite(baseUrl) {
         const cspViolationsAdmin = await cdp.eval(`window.__CSP_VIOLATIONS || []`);
         assert.equal(cspViolationsAdmin.length, 0, `Violações de CSP em /admin: ${cspViolationsAdmin.join('; ')}`);
 
-        await navigateAndWait(`${baseUrl}/`);
-        await wait(400);
+        await navigateAndWait(`${baseUrl}/?r=hktest00`);
+        await wait(600);
         const cspViolationsPublic = await cdp.eval(`window.__CSP_VIOLATIONS || []`);
-        assert.equal(cspViolationsPublic.length, 0, `Violações de CSP na página pública: ${cspViolationsPublic.join('; ')}`);
+        assert.equal(cspViolationsPublic.length, 0, `Violações de CSP na página pública (com Hookye ?r=hktest00): ${cspViolationsPublic.join('; ')}`);
 
         assert.equal(failedLocal.length, 0, `404s locais encontrados: ${failedLocal.join(', ')}`);
         assert.equal(consoleErrors.length, 0, `Erros de console encontrados: ${consoleErrors.join('; ')}`);
